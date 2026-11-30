@@ -425,6 +425,21 @@ h2 {
 .palette-controls > .text-link {
   margin-left: 15px;
 }
+.theme-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-left: 15px;
+}
+.theme-open-hint a {
+  color: #e1d7ef;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.theme-open-hint[data-nudge] {
+  color: #e6d3b8;
+}
 .palette-controls > .muted-note {
   margin-left: 15px;
 }
@@ -1200,7 +1215,8 @@ footer .source-link {
     font-size: 11px;
   }
   .palette-controls > .muted-note,
-  .palette-controls > .text-link {
+  .palette-controls > .text-link,
+  .theme-actions {
     margin-left: 0;
   }
   .palette-arrow {

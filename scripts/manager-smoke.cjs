@@ -132,6 +132,18 @@ app
       );
       updater.register();
       await updater.check();
+      const { setupThemeLinks } = await import(
+        pathToFileURL(path.join(__dirname, "manager/main/themeLinkIpc.mjs")).href
+      );
+      const themeHome = path.join(__dirname, "theme-home");
+      const themeUrl = "https://deays.github.io/Vestra/themes/fixture.theme.css";
+      const themeCss = "/**\n * @name Fixture Dusk\n * @author Vestra\n */\nbody{color:#fff}";
+      const themeLinks = setupThemeLinks(themeHome, {
+        fetch: async (url) =>
+          url === themeUrl
+            ? new Response(themeCss)
+            : new Response("missing", { status: 404 }),
+      });
       const { createManagerWindow } = await import(
         pathToFileURL(path.join(__dirname, "manager/main/window.mjs")).href
       );
@@ -175,6 +187,47 @@ app
         "the action cell has a fixed height",
       );
       assert.equal(win.getNormalBounds().width, 960);
+      const dialogText = (id) =>
+        evaluate(`document.querySelector('[data-testid=${id}]')?.textContent ?? null`);
+      await themeLinks.handleArgv([
+        process.execPath,
+        "--",
+        "vestra://theme/install?v=1&url=" + encodeURIComponent(themeUrl),
+      ]);
+      await wait(
+        async () => (await dialogText("theme-link-title")) === "Install Fixture Dusk?",
+        "theme link confirmation",
+      );
+      assert.equal(await dialogText("theme-link-host"), "deays.github.io");
+      assert.equal(
+        await fs.stat(path.join(themeHome, "themes")).then(() => true, () => false),
+        false,
+        "nothing is written before confirmation",
+      );
+      await evaluate("document.querySelector('[data-testid=theme-link-install]').click()");
+      await wait(
+        async () => /is installed$/.test((await dialogText("theme-link-title")) ?? ""),
+        "theme link installed",
+      );
+      assert.equal(
+        await fs.readFile(path.join(themeHome, "themes", "fixture.theme.css"), "utf8"),
+        themeCss,
+      );
+      await evaluate("document.querySelector('[data-testid=theme-link-close]').click()");
+      await wait(
+        async () => (await dialogText("theme-link-dialog")) === null,
+        "theme link closed",
+      );
+      await themeLinks.handleArgv([process.execPath, "vestra://theme/install?url=http%3A%2F%2Fexample.com%2Fa.css"]);
+      await wait(
+        async () => /https/.test((await dialogText("theme-link-body")) ?? ""),
+        "insecure theme link refused",
+      );
+      await evaluate("document.querySelector('[data-testid=theme-link-close]').click()");
+      await wait(
+        async () => (await dialogText("theme-link-dialog")) === null,
+        "theme link error closed",
+      );
       await wait(
         () =>
           evaluate(
@@ -510,7 +563,7 @@ app
       );
       clearTimeout(timer);
       console.log(
-        "PASS Manager custom chrome + trusted IPC + minimize/maximize/restore/close + result notification",
+        "PASS Manager custom chrome + trusted IPC + minimize/maximize/restore/close + result notification + theme link install",
       );
       app.exit(0);
     } catch (error) {

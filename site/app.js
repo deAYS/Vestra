@@ -83,6 +83,45 @@ product?.addEventListener("pointercancel", resetProduct);
 window.addEventListener("blur", resetProduct);
 motion.addEventListener("change", resetProduct);
 const demo = document.getElementById("client-demo");
+let gallery = null;
+// Published pages pin the file they serve; local previews link to the published copy.
+function vestraLink(entry) {
+  const local = location.protocol !== "https:";
+  const source = new URL(entry.file, local ? gallery.site : document.baseURI);
+  let link = `vestra://theme/install?v=1&url=${encodeURIComponent(source.href)}`;
+  if (!local && /^[0-9a-f]{64}$/.test(entry.sha256 ?? ""))
+    link += `&sha256=${entry.sha256}`;
+  return link;
+}
+function updateThemeActions(id) {
+  const palette = palettes[id];
+  const entry = gallery?.themes?.find((theme) => theme.id === id);
+  const download = document.getElementById("theme-download");
+  download.href = entry?.file ?? `themes/${id}.theme.css`;
+  download.textContent = `Download ${palette.name} CSS ↓`;
+  const open = document.getElementById("theme-open");
+  open.hidden = !entry;
+  document.getElementById("theme-open-hint").hidden = !entry;
+  if (!entry) return;
+  open.href = vestraLink(entry);
+  open.textContent = `Open ${entry.name} in Vestra ↗`;
+}
+document.getElementById("theme-open").addEventListener("click", () => {
+  const hint = document.getElementById("theme-open-hint");
+  hint.removeAttribute("data-nudge");
+  // A handled link moves focus to the browser prompt or the Manager.
+  setTimeout(() => {
+    if (document.hasFocus()) hint.setAttribute("data-nudge", "true");
+  }, 2500);
+});
+fetch("themes.json")
+  .then((response) => (response.ok ? response.json() : null))
+  .then((manifest) => {
+    if (manifest?.version !== 1 || !Array.isArray(manifest.themes)) return;
+    gallery = manifest;
+    updateThemeActions(demo.dataset.palette || "midnight");
+  })
+  .catch(() => {});
 document.querySelectorAll("[data-theme]").forEach((button) =>
   button.addEventListener("click", () => {
     const id = button.dataset.theme;
@@ -100,9 +139,7 @@ document.querySelectorAll("[data-theme]").forEach((button) =>
       `Illustrative ${palette.name} theme preview`,
     );
     document.getElementById("palette-name").textContent = palette.label;
-    const download = document.getElementById("theme-download");
-    download.href = `themes/${id}.theme.css`;
-    download.textContent = `Download ${palette.name} CSS ↓`;
+    updateThemeActions(id);
   }),
 );
 

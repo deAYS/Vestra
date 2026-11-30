@@ -20,6 +20,7 @@ import {
 } from "./recovery/monitor.js";
 import { RecoveryNotices, installedManagerTarget } from "./recovery/notices.js";
 import { watchRoots } from "./recovery/watch.js";
+import { registerThemeLinkProtocol, setupThemeLinks } from "./themeLinkIpc.js";
 import type { DiscordChannel } from "../shared/channels.js";
 
 const service = createInstallerService(createServiceContext());
@@ -49,6 +50,7 @@ if (!primary) app.exit(0);
 registerManagerIpc(service, lifecycle, maintenance);
 const updates = new ManagerUpdates(service, maintenance);
 updates.register();
+const themeLinks = background ? null : setupThemeLinks(service.context.homeDir);
 
 /** Recovery log lines carry only a reason code: messages can embed paths. */
 function logRecovery(error: unknown): void {
@@ -183,6 +185,8 @@ async function boot(): Promise<void> {
     return;
   }
   createManagerWindow();
+  registerThemeLinkProtocol();
+  void themeLinks?.handleArgv(process.argv);
   await updates.finish();
   // Move recovery onto this build's runtime; not awaited. Runs after finish()
   // so a Discord update handoff never meets a busy install lock.
@@ -213,8 +217,9 @@ app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createManagerWindow();
 });
 
-app.on("second-instance", () => {
+app.on("second-instance", (_event, argv) => {
   if (background) return;
+  void themeLinks?.handleArgv(argv);
   const window = BrowserWindow.getAllWindows()[0];
   if (window) {
     if (window.isMinimized()) window.restore();
