@@ -98,6 +98,17 @@ theme** in its appearance panel to include the current preview. The resulting
 Use **Import theme** to bring it into another Vestra library; imported packages
 start disabled so they do not replace the active look. CSS imports still work.
 
+**Open in Vestra.** Theme pages, such as the [website](https://deays.github.io/Vestra/#themes),
+can offer an **Open in Vestra** button. The Manager downloads the theme over HTTPS
+from GitHub Pages or raw GitHub files only, checks it and shows its name, source
+and a CSS preview before saving anything. It accepts `.css` files up to 512 KB and
+`.vestra-theme.json` packages up to 3 MB; from a package it keeps the CSS but not
+the appearance settings or wallpaper (use **Import theme** for those). The theme is
+saved as a new file in `%AppData%\Vestra\themes` and never replaces an existing
+file. In Discord, click **Refresh files** under Themes and turn it on. Setup and
+Portable builds register these links for your Windows user when the Manager opens,
+so open the Manager once after installing or moving it.
+
 **Your own atmosphere.** Select a theme, then use its appearance panel to adjust
 opacity, glass blur, background saturation and brightness, or corner radius.
 Choose a local picture, an HTTPS image URL or a background color. The sample
