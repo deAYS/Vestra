@@ -1,7 +1,7 @@
 import type { PluginDefinition } from "../api/plugins.js";
 import type { SettingsStore } from "../api/settings.js";
 
-export type SettingsPageId = "settings" | "plugins" | "themes" | "quickcss" | "about";
+export type SettingsPageId = "settings" | "plugins" | "themes" | "quickcss" | "troubleshoot" | "about";
 
 export interface PluginListEntry {
   readonly definition: PluginDefinition;
@@ -15,6 +15,7 @@ export interface PluginManagerLike {
   enable(name: string): Promise<boolean>;
   disable(name: string): Promise<boolean>;
   getLastError(name: string): unknown;
+  isSafeMode?(): boolean;
 }
 
 export interface VestraUIDeps {

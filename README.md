@@ -164,6 +164,13 @@ shortcut. Image zoom, copy modifiers, timestamp formatting, message spacing and
 Focus Mode have dedicated controls. Conflicting Vestra shortcuts are rejected.
 The usage table shows the default bindings.
 
+**When something breaks.** Open **Troubleshoot** to reload Discord once in safe
+mode: plugins stay paused for that session while your theme, QuickCSS and plugin
+choices stay as they are. Vestra also offers safe mode when a plugin fails to
+start. The culprit finder turns off half of your plugins, asks you to reload and
+say whether the problem is gone, and repeats until one plugin is left. Cancel at
+any step to get your plugins back.
+
 ### Local files
 
 **Plugins → Open plugin folder** opens `%AppData%\Vestra\plugins`. Drop a built
