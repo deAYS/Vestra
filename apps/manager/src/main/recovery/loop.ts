@@ -39,9 +39,8 @@ export interface RecoveryLoop {
 }
 
 /**
- * Evaluates on start, on watcher events (staged at once, archive changes
- * debounced 5 s) and every 10 min. One run at a time; a burst collapses into
- * one queued run. Watchers are rebuilt after each sweep and staged run.
+ * Runs on start, on watcher events (archive changes debounced 5 s) and every 10 min.
+ * One run at a time; a burst collapses into one queued run.
  */
 export function createRecoveryLoop(deps: RecoveryLoopDeps): RecoveryLoop {
   let stopWatching = (): void => {};

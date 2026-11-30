@@ -1,9 +1,5 @@
-// Manager realFs regression: the Electron ASAR-shim bug lived in the bundled
-// main process, so this contract test guards both halves:
-//   1. `original-fs` stays external in the main bundle build.
-//   2. InstallerService discovery returns Stable + Canary when the real-fs
-//      provider is selected, even with a simulated patched fs present.
-// Fixture/temp directories only — never touches real Discord installs.
+// Guards the Electron ASAR-shim bug: `original-fs` stays external, and discovery
+// finds Stable + Canary through the real-fs provider. Temp fixtures only.
 
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";

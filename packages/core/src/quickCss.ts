@@ -30,11 +30,7 @@ export function applyQuickCssState(state: QuickCssState, styles?: StylesManager)
   }
 }
 
-/**
- * Sync QuickCSS with Settings from now until the returned stop function runs.
- * Applies the current snapshot immediately, then re-applies on changes.
- * Stop unsubscribes and removes the element (safe to call twice).
- */
+/** Apply QuickCSS now and on every settings change. The returned stop is safe to call twice. */
 export function startQuickCss(deps?: StartQuickCssDeps): () => void {
   const settings = deps?.settings ?? Settings;
   const styles = deps?.styles ?? Styles;

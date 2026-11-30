@@ -47,10 +47,8 @@ export async function unpackAsar(asarPath: string, destDir: string): Promise<voi
 }
 
 /**
- * Pack `srcDir` into `asarPath` (overwrites), then drop @electron/asar's
- * same-process filesystem cache for that path so later reads see the new
- * bytes. (The cache is keyed by archive path: without invalidation, reads
- * after a repack in one process silently return the OLD contents.)
+ * Pack `srcDir` into `asarPath`, then drop @electron/asar's cache for that path;
+ * otherwise later reads in this process return the old contents.
  */
 export async function packAsar(srcDir: string, asarPath: string): Promise<void> {
   try {

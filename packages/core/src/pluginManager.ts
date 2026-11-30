@@ -56,11 +56,7 @@ function writeLocalStorage(raw: string): void {
   (ls["setItem"] as (key: string, value: string) => unknown).call(ls, VESTRA_STORAGE_KEY, raw);
 }
 
-/**
- * Default storage: `localStorage` in renderers, transparent in-memory fallback
- * elsewhere (Node/Bun). Reads/writes merge with the full persisted shape so
- * other owners' keys survive.
- */
+/** `localStorage` in renderers, in-memory elsewhere. Writes merge so other owners' keys survive. */
 export function createDefaultEnabledStateStorage(): EnabledStateStorage {
   const memory = new Map<string, boolean>();
   const hasLocalStorage = readLocalStorage() !== null || canWriteLocalStorage();
@@ -168,11 +164,7 @@ export class PluginManager {
   private readonly timers: PluginManagerTimers;
   /** The boot currently running in `startEnabled()`, if any. */
   private boot: BootRun | undefined;
-  /**
-   * Set as soon as stop is requested (`abortBoot()`/`shutdown()`), cleared by
-   * the next boot. While set, an interrupted late start is only undone, never
-   * restarted, so nothing starts or persists behind a running shutdown.
-   */
+  /** While set, an interrupted late start is only undone, never restarted. Cleared by the next boot. */
   private stopRequested = false;
   /** Built-in definitions by name; other plugins may not take these names. */
   private readonly reserved = new Map<string, PluginDefinition>();
@@ -207,19 +199,12 @@ export class PluginManager {
     this.timers = options?.timers ?? defaultTimers;
   }
 
-  /**
-   * Reserve the names of built-in plugins. Store/local plugins load before the
-   * runtime registers built-ins, so a same-named one would otherwise take over.
-   */
+  /** Store and local plugins load first, so built-in names are reserved up front. */
   reserveNames(definitions: Iterable<PluginDefinition>): void {
     for (const definition of definitions) this.reserved.set(definition.name, definition);
   }
 
-  /**
-   * Register a plugin. Throws on invalid definition or duplicate name; a
-   * non-built-in plugin using a reserved built-in name is skipped with a
-   * console warning.
-   */
+  /** Throws on an invalid or duplicate definition; a non-built-in using a built-in name is skipped. */
   register(definition: PluginDefinition): void {
     const parsed = PluginDefinitionSchema.safeParse(definition);
     if (!parsed.success) {
@@ -281,10 +266,7 @@ export class PluginManager {
     return this.runStart(name, state);
   }
 
-  /**
-   * Start (or keep waiting on a timed-out earlier start: never two at once),
-   * time-boxed to PLUGIN_START_TIMEOUT_MS. Runs inside the plugin's queue.
-   */
+  /** Start, time-boxed to PLUGIN_START_TIMEOUT_MS. A timed-out start is awaited, never repeated. */
   private async runStart(name: string, state: MutablePluginState): Promise<boolean> {
     const reused = state.pendingStart;
     let pending: Promise<void>;
@@ -385,11 +367,8 @@ export class PluginManager {
   }
 
   /**
-   * A start that outlived its timeout settled with nobody waiting on it.
-   * - Re-enabled meanwhile and never interrupted: it counts as started.
-   * - Interrupted by disable/shutdown: undo it, then start fresh once if the
-   *   plugin is enabled again and the runtime is running.
-   * - Otherwise: undo it (stop once). `enabled` is never changed here.
+   * A timed-out start settled. Re-enabled and uninterrupted: it counts as started.
+   * Interrupted: undo it, then restart once if enabled and running. Otherwise undo it.
    */
   private settleLateStart(name: string, state: MutablePluginState, pending: Promise<void>, outcome: StartOutcome): void {
     void this.enqueue(name, async () => {
@@ -458,11 +437,7 @@ export class PluginManager {
     if (this.boot !== undefined) this.boot.aborted = true;
   }
 
-  /**
-   * Runtime shutdown: stop every running plugin but KEEP persisted enabled
-   * flags so the next `start()` restores them. Stop errors are captured.
-   * Nothing is persisted after this until the next boot.
-   */
+  /** Stop every plugin but keep persisted enabled flags for the next start(). */
   async shutdown(): Promise<void> {
     this.abortBoot();
     for (const [name, state] of [...this.plugins]) {
@@ -484,9 +459,8 @@ export class PluginManager {
   }
 
   /**
-   * Boot persisted/default flags. Each plugin's saved flag is re-read when its
-   * turn comes, plugins toggled since the boot began are left alone, and
-   * `abortBoot()`/`shutdown()` stops the loop after the start in flight.
+   * Start plugins from their saved flags, re-read per plugin. Plugins toggled during
+   * the boot are left alone; abortBoot()/shutdown() stops after the start in flight.
    */
   async startEnabled(): Promise<void> {
     this.stopRequested = false;

@@ -38,9 +38,8 @@ export class WebpackFinder {
   private readonly logger: ScopedLogger;
   private readonly source: RequireSource;
   /**
-   * Caches hold module ids, never exports: a hit re-reads the module cache
-   * and re-validates with the filter, so replaced modules are never served
-   * stale and nothing keeps old exports alive.
+   * Caches hold module ids, never exports. Hits are re-validated,
+   * so replaced modules are never served stale.
    */
   private filterCache = new WeakMap<ModuleFilter, ModuleId>();
   /** `props:<JSON of sorted names>`, `displayName:<name>`, `store:<name>` -> module id. */
@@ -76,10 +75,7 @@ export class WebpackFinder {
     return count;
   }
 
-  /**
-   * Number of entries in the module cache, counted by key without reading any
-   * exports (0 when unavailable). Cheap change detection for callers.
-   */
+  /** Module cache entry count without reading exports (0 when unavailable). */
   getModuleCacheSize(): number {
     try {
       const cache = getModuleCache(this.source());
@@ -125,19 +121,13 @@ export class WebpackFinder {
     return this.findKeyed(`props:${JSON.stringify([...props].sort())}`, filter);
   }
 
-  /**
-   * First component/module with `displayName`. Returns the module exports;
-   * the component itself may live on `.default` (use `result.default ?? result`).
-   */
+  /** The match may be on `.default`: use `result.default ?? result`. */
   findByDisplayName(name: string): WebpackExports | undefined {
     const filter = filters.byDisplayName(name);
     return this.findKeyed(`displayName:${name}`, filter);
   }
 
-  /**
-   * First Flux store named `name` (best-effort: `getName()`, `displayName`).
-   * Returns the raw exports; narrow with `asFluxStore` for typed access.
-   */
+  /** First Flux store named `name`; narrow with `asFluxStore`. */
   findStore(name: string): WebpackExports | undefined {
     const filter = filters.byStoreName(name);
     return this.findKeyed(`store:${name}`, filter);
@@ -156,10 +146,7 @@ export class WebpackFinder {
     return found?.exports;
   }
 
-  /**
-   * Re-read module `id` from the cache and re-test it the way a scan would
-   * (exports first, then `.default`). Undefined when gone or no longer matching.
-   */
+  /** Re-test cached module `id` like a scan would; undefined when gone or no longer matching. */
   private revalidate(id: ModuleId, filter: ModuleFilter): WebpackExports | undefined {
     let exports: unknown;
     try {
@@ -231,11 +218,7 @@ export class WebpackFinder {
     return exports as FluxStoreLike & WebpackExports;
   }
 
-  /**
-   * Wait until `filter` matches (lazy modules), re-checking whenever webpack
-   * registers modules. Resolves undefined on timeout/abort. Found results are
-   * cached like `find`.
-   */
+  /** Wait for `filter` to match, re-checking on module registration. Undefined on timeout or abort. */
   async waitFor(filter: ModuleFilter, options?: WaitForOptions): Promise<WebpackExports | undefined> {
     if (typeof filter !== "function") throw new Error("Webpack.waitFor() requires a filter function.");
     let foundId: ModuleId | undefined;

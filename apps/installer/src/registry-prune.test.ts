@@ -1,9 +1,4 @@
-// Registry-prune tests for `vestra registry prune`.
-// Fixture/temp directories only — never touches real Discord installs.
-// Run with: bun test apps/installer  (also runs under `node --test`)
-// Covers: stale 1156 vs active 1157, channel scoping, active-never-removed,
-// missing-path pruning, custom-root retention, malformed/ambiguous retention,
-// dry-run, atomic save, asar/receipt/backup mtime invariance.
+// `vestra registry prune` tests. Temp fixtures only.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

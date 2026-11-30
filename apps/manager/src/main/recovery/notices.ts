@@ -62,10 +62,8 @@ interface OpenNotice {
 }
 
 /**
- * Holds every shown notification until it is clicked or its channel leaves the
- * phase it was about. Windows fires "close" when a toast times out into Action
- * Center, where it can still be clicked, so "close" does not release it. At
- * most one notice per (kind, channel, id).
+ * Keep each notification until clicked or its phase ends. Windows fires "close" when a
+ * toast moves to Action Center, where it is still clickable, so "close" does not release it.
  */
 export class RecoveryNotices {
   private readonly open = new Map<string, OpenNotice>();
@@ -121,10 +119,7 @@ export class RecoveryNotices {
     }
   }
 
-  /**
-   * A notice about another phase or another version is stale: withdraw it and
-   * drop the reference. Ids are versions.
-   */
+  /** Withdraw notices about another phase or version (ids are versions). */
   phase(channel: DiscordChannel, phase: RecoveryPhase, version?: string): void {
     for (const [key, notice] of this.open) {
       if (notice.channel !== channel) continue;
@@ -152,9 +147,8 @@ const realFs: TargetFs = {
 };
 
 /**
- * The installed Manager recorded in manager-installation.json, or `fallback`
- * (this process) when the record is missing, invalid or points nowhere. The
- * background process runs from a copy, which is not what the user installed.
+ * The installed Manager from manager-installation.json, else `fallback`.
+ * The background process runs from a copy, not the installed Manager.
  */
 export async function installedManagerTarget(
   home: string,

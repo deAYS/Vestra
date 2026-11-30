@@ -133,11 +133,8 @@ export class MaintenanceController {
   }
 
   /**
-   * After a Manager update, recovery is still registered on the previous
-   * build's runtime. Stages and registers this build's runtime when the
-   * configured one differs; the running recovery process hands over to it on
-   * its next trigger. Resolves false when nothing needed to change, and for a
-   * Manager opened from a runtime copy, which must not register itself.
+   * Register this build's runtime when recovery still points at an older one.
+   * False when nothing changed, or when running from a runtime copy.
    */
   async refreshRuntime(): Promise<boolean> {
     if (!this.host.packaged || process.platform !== "win32") return false;
@@ -222,11 +219,8 @@ export class MaintenanceController {
   }
 
   /**
-   * Removes runtime copies from older builds, except `keep`: the new runtime
-   * and the one configured until now, which a recovery process may still be
-   * running from. That process hands over to the new runtime on its next
-   * trigger, and its copy goes on a later configure. Any other copy that is
-   * still in use may be only partially removed, since Windows keeps open files.
+   * Remove older runtime copies except `keep` (the new one and the one still running).
+   * Copies in use may be partly removed, since Windows keeps open files.
    */
   private async pruneRuntimes(keep: string[]): Promise<void> {
     const kept = new Set(keep.map((name) => name.toLowerCase()));

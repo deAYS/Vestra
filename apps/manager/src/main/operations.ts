@@ -50,12 +50,8 @@ async function filesHadVestra(
 }
 
 /**
- * Runs one operation under the install lock. A fresh payload (install, a repair
- * of files without Vestra) or an uninstall clears the channel's start status
- * while Discord is still closed. A successful Restart Discord reopens Discord
- * even if it had closed meanwhile, and records the version it re-installed as
- * `patched`, as the recovery notification does, so the row stops waiting even
- * when the recovery process isn't running.
+ * Run one operation under the install lock. Install, repair and uninstall clear the
+ * start status; Restart Discord reopens Discord and records the version as `patched`.
  */
 export function runManagerOperation(
   deps: OperationDeps,

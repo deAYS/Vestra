@@ -10,10 +10,7 @@ export interface ChannelRecovery {
   attempts: number;
   /** Short reason code only; never a message, URL or path. */
   detail?: string;
-  /**
-   * Archive the attempts belong to: version folder name plus size and mtime.
-   * A new folder or a replaced archive starts a fresh retry budget.
-   */
+  /** Version folder plus archive size and mtime; a change starts a fresh retry budget. */
   signature?: string;
 }
 

@@ -82,10 +82,8 @@ export async function writeRecoveryState(
 }
 
 /**
- * Record that `channel` was re-installed into `version` outside the recovery
- * process (the Manager's Restart Discord). Same record the notification path
- * writes, so a waiting-for-exit row clears even when recovery isn't running.
- * Callers hold the install lock.
+ * Record a re-install done outside recovery (Restart Discord), so a waiting row clears
+ * even when recovery isn't running. Callers hold the install lock.
  */
 export async function markRecoveryPatched(
   home: string,

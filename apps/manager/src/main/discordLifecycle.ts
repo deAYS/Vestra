@@ -122,11 +122,7 @@ export interface LifecycleHooks {
   afterVerify?(): Promise<void>;
   /** The installation this run changed and verified, before Discord is reopened. */
   onVerified?(installation: DiscordInstallation): void;
-  /**
-   * Reopen Discord after a verified operation even when it was already closed
-   * (the user's Restart Discord). A failed operation still reopens only a
-   * Discord this run closed.
-   */
+  /** Reopen Discord after a verified operation even if it was already closed. */
   alwaysRelaunch?: boolean;
 }
 

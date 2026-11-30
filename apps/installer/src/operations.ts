@@ -47,9 +47,8 @@ export interface OperationContext {
   payloadVersion?: string | undefined;
   discovery?: DiscoveryOptions | undefined;
   /**
-   * Explicit test context (authoritative). `true` enables the test-safety
-   * guards; `false` forces production behavior. When omitted, falls back
-   * to `VESTRA_TEST=1`. Production callers leave this unset.
+   * `true` enables the test-safety guards, `false` forces production behavior.
+   * Unset falls back to `VESTRA_TEST=1`.
    */
   testMode?: boolean | undefined;
   /** Explicitly known fixture roots (allowed test targets / sandbox homes). */
@@ -130,11 +129,8 @@ async function ensurePayload(ctx: OperationContext): Promise<string> {
 }
 
 /**
- * Best-effort reset to the pristine backup (stale hook without receipt).
- * Returns true when recovery succeeds. Readable native updates are preserved.
- * Never throws for IO conditions.
- * When a backup exists (a write is about to happen), the Discord-mutation
- * guard runs first and MAY throw in test mode for unsafe targets.
+ * Best-effort reset to the pristine backup; true on success, never throws for IO.
+ * In test mode the mutation guard may throw for unsafe targets.
  */
 export async function resetToBackup(
   install: DiscordInstall,
@@ -182,11 +178,7 @@ async function prepareFreshInstall(
   await uninject(install, safety);
 }
 
-/**
- * Install into every matching Discord install. Respects `force` for re-patch.
- * `stage: false` skips (re)staging and uses the already-staged payload
- * version (the updater stages from signed envelopes, not local bundles).
- */
+/** Install into every matching Discord. `stage: false` reuses the already-staged payload. */
 export async function installAll(
   ctx: OperationContext,
   options?: {
@@ -478,10 +470,7 @@ export async function checkHealth(
   };
 }
 
-/**
- * Installs a repair acts on. Explicit channels are honored as given; with no
- * filter only channels that have a registry record are repaired.
- */
+/** Explicit channels are repaired as given; with no filter, only channels with a registry record. */
 export async function repairTargets(
   ctx: OperationContext,
   channels?: DiscordChannel[] | undefined,
@@ -498,9 +487,7 @@ export async function repairTargets(
   );
 }
 
-/**
- * Explicit repair restages and reinstalls every selected installation.
- */
+/** Restage and reinstall every selected installation. */
 export async function repairAll(
   ctx: OperationContext,
   options?: { channels?: DiscordChannel[] | undefined },
@@ -573,9 +560,7 @@ export async function statusAll(
     health.push(await checkHealth(ctx, install));
   }
   const present = new Set(discovered.map((i) => i.asarPath));
-  // Stale = registry records for matching channels whose install is not
-  // present in the filtered discovery set. Records outside the filter are
-  // neither present nor stale — leave them completely alone.
+  // Records outside the channel filter are neither present nor stale; leave them alone.
   const stale = Object.keys(registry).filter(
     (p) =>
       !present.has(p) &&
@@ -656,11 +641,7 @@ interface RecordIdentity {
   ambiguousDetail: string | undefined;
 }
 
-/**
- * Resolve a registry record to path/channel identity.
- * Missing optional `appDir`/`rootDir` are derived from `asarPath` only when
- * the path unambiguously ends in `resources/app.asar`.
- */
+/** Missing `appDir`/`rootDir` are derived only when `asarPath` ends in `resources/app.asar`. */
 function resolveRecordIdentity(key: string, raw: unknown): RecordIdentity {
   const fallback = {
     target: key,
@@ -743,11 +724,7 @@ function resolveRecordIdentity(key: string, raw: unknown): RecordIdentity {
   };
 }
 
-/**
- * Decide whether a single registry record is stale.
- * `discovered` is the full (unfiltered) discovery set; channel filtering is
- * applied by the caller so out-of-scope records are never assessed here.
- */
+/** `discovered` is unfiltered; the caller applies the channel filter. */
 export function assessStaleRecord(
   key: string,
   raw: unknown,
@@ -773,9 +750,7 @@ export function assessStaleRecord(
   if (discovered.some((d) => d.asarPath === id.target)) {
     return { stale: false, reason: "active" };
   }
-  // Rule A: recorded asar path no longer exists.
-  // (Rule B, superseded sibling, needs the full discovery set — see
-  // `findStaleRecords`. An existing but undiscovered path is ambiguous here.)
+  // Rule A: the recorded asar is gone. Rule B needs the full discovery set (findStaleRecords).
   if (!isFileSync(id.target)) {
     return { stale: true, reason: "installation-missing" };
   }
@@ -786,11 +761,7 @@ export function assessStaleRecord(
   };
 }
 
-/**
- * Full stale assessment with Rule A (missing) and Rule B (superseded sibling).
- * Kept separate from `assessStaleRecord` so tests can exercise the
- * single-record fast path without filesystem siblings.
- */
+/** Rule A (missing) plus Rule B (superseded sibling in the same root). */
 export function findStaleRecords(
   registry: InstallRegistry,
   malformedKeys: string[],
@@ -840,11 +811,8 @@ export function findStaleRecords(
       });
       continue;
     }
-    // Rule B: historical version directory under the same root while the same
-    // channel has a different active install in that root. Path identity
-    // (rootDir + appDir) is required — version number alone never decides.
-    // Custom explicit roots (record root differs from every active root for
-    // this channel) are kept even when a newer version exists elsewhere.
+    // Rule B needs path identity (rootDir + appDir), never the version alone.
+    // Records under a custom root are kept even when a newer version exists elsewhere.
     const activesForChannel = discovered.filter(
       (d) => d.channel === id.channel,
     );
@@ -889,9 +857,8 @@ export function findStaleRecords(
 }
 
 /**
- * Metadata-only prune: remove confirmed stale registry records.
- * Performs ZERO Discord file writes; the only write is the atomic registry
- * save (skipped entirely for `dryRun` or when nothing is stale).
+ * Remove stale registry records. Never writes Discord files.
+ * The registry save is skipped on dryRun or when nothing is stale.
  */
 export async function pruneStaleRecords(
   ctx: OperationContext,
@@ -900,9 +867,7 @@ export async function pruneStaleRecords(
     dryRun?: boolean | undefined;
   },
 ): Promise<PruneResult> {
-  // Exempt from protection (1): pruning performs zero Discord file writes.
-  // Still subject to protection (2) whenever the registry may be written.
-  // Dry runs write nothing and are never blocked.
+  // No Discord writes, so only the home guard applies, and only when the registry may be written.
   if (options?.dryRun !== true) {
     guardHome(ctx);
   }

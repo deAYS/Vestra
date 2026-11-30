@@ -125,9 +125,9 @@ const palettes: Palette[] = [
   },
 ];
 
-/** Modern Discord tokens must be set on nested theme scopes as well as :root.
- * Old background-primary alone only affects legacy surfaces. No hashed classes.
- * References and compatibility scope: docs/DISCORD_COMPATIBILITY.md.
+/**
+ * Modern tokens are set on nested theme scopes as well as :root; no hashed classes.
+ * See docs/DISCORD_COMPATIBILITY.md.
  */
 function presetCss(name: string, p: Palette, revision = 4): string {
   const tokens: Record<string, string> = {
@@ -462,15 +462,8 @@ export async function removeTheme(
 }
 
 /**
- * Build a theme sync key function. Everything the theme styles are built
- * from goes into the key: enabled theme ids, their CSS and customization
- * values, and the QuickCSS state the theme nodes are ordered against. Equal
- * keys mean equal inputs; unrelated settings never change it.
- *
- * Large strings become content tokens: equal text gets the same token, changed
- * text a new one. Token state belongs to one key function (one `startThemes`
- * instance); only strings seen by its previous key stay referenced, and an
- * unchanged string is the same object, so lookups stay cheap.
+ * Key over everything theme styles depend on; equal keys mean equal inputs.
+ * Large strings become content tokens, so comparing keys stays cheap.
  */
 export function createThemeSyncKey(): (
   state: Pick<VestraSettings, "themes" | "customCss">,
@@ -533,11 +526,7 @@ export function startThemes(
   const themeSyncKey = createThemeSyncKey();
   const styleNode = (id: string): Element | null =>
     doc?.querySelector(`style[data-vestra-style="${id}"]`) ?? null;
-  /**
-   * Theme styles, then QuickCSS, must follow every other stylesheet in
-   * <head> (Discord's and other Vestra styles alike, as before). Move them in
-   * one append only when that order is broken; never touch their text.
-   */
+  /** Keep theme styles, then QuickCSS, last in <head>; move them only when the order breaks. */
   const ensureOrder = (): void => {
     const head = doc?.head;
     if (!head) return;

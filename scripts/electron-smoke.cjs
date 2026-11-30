@@ -1179,10 +1179,8 @@ app
         1,
         "the blocking flush is in the settings file",
       );
-      // No flush: the page-close listener must write this before the reload.
-      // The page navigates well within the 300 ms debounce, so only
-      // beforeunload/pagehide -> flushSettingsSync -> the sender-checked sync
-      // IPC -> the main-process write can put the value on disk.
+      // No flush: only the page-close sync write can save this, since the reload
+      // lands inside the 300 ms debounce.
       await evaluate(
         "window.Vestra.Settings.setPluginSetting('Vestra','smokeCloseFlush',2);window.__fixtureSetAt=performance.now();true",
       );

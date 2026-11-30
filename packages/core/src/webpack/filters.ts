@@ -39,11 +39,7 @@ export function byDisplayName(name: string): ModuleFilter {
   };
 }
 
-/**
- * Match Flux stores by name. Tolerant on purpose: accepts `getName()`,
- * `displayName`, or a store-shaped object when `name` is empty… no — name is
- * required; store-likeness alone is checked by `isFluxStoreLike`.
- */
+/** Match Flux stores whose `getName()` or `displayName` equals `name` (required). */
 export function byStoreName(name: string): ModuleFilter {
   if (name === "") throw new Error("filters.byStoreName() requires a non-empty name.");
   return (exports: WebpackExports) => {

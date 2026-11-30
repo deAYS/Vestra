@@ -1,8 +1,4 @@
-// Manager renderer tests (happy-dom + node:test, no Vitest/Jest/RTL).
-// Fixture-backed fake bridge only — never a real Discord install.
-// Covers: rows and their one-line status, shallow->deep transitions,
-// install/repair/restart/uninstall flows, overflow menu, confirmation,
-// inline progress, friendly errors, update card visibility, footer, refresh.
+// Manager renderer tests (happy-dom + node:test) over a fake bridge.
 
 import { afterEach, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";

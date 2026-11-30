@@ -98,11 +98,7 @@ export type InstallerErrorCode =
   | "safety-refusal"
   | "unknown";
 
-/**
- * Map a human-readable engine detail string to a stable machine-readable
- * code. Additive only: the original detail string is always preserved.
- * Never exposes raw Error objects in the public contract.
- */
+/** Map an engine detail string to a stable code. The detail string is kept as is. */
 export function toErrorCode(detail: string | undefined): InstallerErrorCode {
   if (detail === undefined || detail === "") return "unknown";
   if (/Refusing (destructive test write|test registry write)/.test(detail))
@@ -147,10 +143,7 @@ export interface InstallStatus {
 }
 
 export interface StatusSummary {
-  /**
-   * Cheap/general state. A "healthy" status here means shallow-healthy
-   * (injected + registered) — NOT hash-verified. Only check() verifies bytes.
-   */
+  /** Shallow health (injected + registered), not hash-verified. Only check() verifies bytes. */
   statuses: InstallStatus[];
   /** Registry keys in-scope whose install was not discovered. */
   stale: string[];

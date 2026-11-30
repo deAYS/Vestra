@@ -103,9 +103,8 @@ export function registerManagerIpc(
   handle(MANAGER_IPC.uninstall, (event, raw) =>
     mutate("uninstall", event, raw),
   );
-  // Restart Discord from the Manager row (user click only): the locked repair
-  // the recovery notification runs, then the channel's recovery record is
-  // written as patched so the row stops waiting even with recovery off.
+  // Restart Discord (user click only): locked repair, then mark the channel patched
+  // so the row stops waiting even with recovery off.
   handle(MANAGER_IPC.restartDiscord, (event, raw) =>
     mutate("restart", event, raw),
   );

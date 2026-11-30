@@ -1,6 +1,4 @@
-// Manager security contract (static): narrow preload API, hardened window,
-// main-side purge=false, no Node leakage into the renderer, no CLI
-// subprocess, no duplicated install logic.
+// Manager security contract: narrow preload API, hardened window, no Node in the renderer.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -101,9 +99,7 @@ describe("security boundary", () => {
   });
 
   test("preload ships as .cjs (loadable under type:module)", () => {
-    // Regression: a CJS preload emitted as .js under "type": "module" is
-    // parsed as ESM and dies before contextBridge runs ("module is not
-    // defined in ES module scope"), leaving window.vestraManager undefined.
+    // A CJS preload emitted as .js under "type": "module" dies before contextBridge runs.
     const buildScript = fs.readFileSync(
       path.join(ROOT, "scripts", "build.mjs"),
       "utf8",

@@ -1,6 +1,4 @@
-// Manager channel selection: production defaults to Stable (Recommended),
-// development builds preselect Canary (Development target). Single installs
-// auto-select; multi-install never patches more than one channel per action.
+// Production defaults to Stable, development to Canary; one channel per action.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

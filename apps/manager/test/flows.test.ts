@@ -1,6 +1,4 @@
 // Manager operation flows over a fake service (no Electron, no Discord).
-// Verifies: single-channel scoping, install-then-verify, verify-first
-// repair, uninstall purge=false, and progress-agnostic behavior parity.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

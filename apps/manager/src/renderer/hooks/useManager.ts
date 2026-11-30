@@ -189,11 +189,7 @@ export function useManager(): ManagerState {
   const devModeRef = useRef(devMode);
   devModeRef.current = devMode;
 
-  /**
-   * Recovery record per channel as of the last time that channel's files were
-   * read (boot/Refresh, after its own operation, or a poll re-read). A change
-   * since then means the row's file state may be stale.
-   */
+  /** Recovery record per channel when its files were last read; a change means the row may be stale. */
   const recoverySeen = useRef<Partial<Record<DiscordChannel, string>>>({});
   const shallowRef = useRef(shallow);
   shallowRef.current = shallow;
@@ -289,10 +285,8 @@ export function useManager(): ManagerState {
             );
           }
         } catch (err: unknown) {
-          // Discovery failure is NOT an empty list: the bridge may be down
-          // (e.g. preload failed) or the service threw. Surface it distinctly
-          // and never erase previously discovered installations here —
-          // callers only replace them on success below.
+          // A failed discovery is not an empty list: report it and keep the
+          // previously discovered installations.
           if (!mounted.current) return;
           const detail = err instanceof Error ? err.message : String(err);
           if (devModeRef.current) {
@@ -342,11 +336,8 @@ export function useManager(): ManagerState {
   );
 
   /**
-   * Background refresh. Files outrank start status in the row, so a channel's
-   * files are re-read when recovery changed its record since they were last
-   * read (a background re-install), or when Discord moved to another version
-   * (a self-update, e.g. with recovery off). Only re-read channels are noted,
-   * so a change that lands during another channel's operation is not lost.
+   * Re-read a channel's files when recovery changed its record or Discord switched versions.
+   * Only re-read channels are noted, so a change during another operation isn't lost.
    */
   const pollRun = useCallback(async (): Promise<void> => {
     const map = await loadRun();

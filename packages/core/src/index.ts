@@ -183,9 +183,7 @@ async function startRuntime(): Promise<void> {
   try {
     printBanner();
     Logger.info("Starting Vestra runtime…");
-    // Load settings before plugins so saved
-    // enabled flags (and per-plugin settings) apply. Never blocks on corrupt
-    // data — Settings.load() resets/salvages with logs.
+    // Load settings before plugins so saved flags apply; Settings.load() salvages corrupt data.
     try {
       if (Native.isAvailable() && !(await Settings.connectStorage(Native))) {
         Toasts.error(
@@ -211,9 +209,7 @@ async function startRuntime(): Promise<void> {
       }
     }
     stopThemes = startThemes();
-    // Overlay host (toasts, launcher, settings panel) mounts before plugins
-    // start so a slow plugin never delays the UI. Own root div; safe no-op
-    // without a DOM.
+    // Mount the overlay before plugins start so a slow plugin never delays the UI.
     try {
       stopOverlay?.();
       stopShortcuts?.();

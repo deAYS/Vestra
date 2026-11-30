@@ -12,9 +12,8 @@ import { buildUpdatesSource } from "./updatesSource.js";
 
 export interface MainHookOptions {
   /**
-   * Preload location at Discord runtime: an absolute path, or
-   * `"<hookdir>/<file>"` for a file next to the hook itself inside app.asar
-   * (robust across Discord updates — preferred for installs).
+   * Absolute path, or `"<hookdir>/<file>"` next to the hook in app.asar
+   * (preferred: survives Discord updates).
    */
   preloadPath: string;
   /** Channels to serve. Defaults to the full allowlist. */
@@ -47,9 +46,8 @@ export interface FastHealthResult {
 }
 
 /**
- * True when `p` is an existing absolute local path inside `home` after
- * resolving links. Embedded in the hook via toString(): must stay
- * self-contained plain ES2020 (fs and path are passed in).
+ * True when `p` resolves to an existing path inside `home`. Embedded via toString(),
+ * so it must stay self-contained ES2020.
  */
 export function insideVestraHome(
   fs: { realpathSync(p: string): string },
@@ -82,10 +80,8 @@ const APP_PATH_ALLOWLIST = [
 ];
 
 /**
- * Start-status writer embedded in the hook. File names and the reason cap are
- * baked from @vestra/shared (the hook cannot import); record field names are
- * literals, kept honest by a test that parses the output with parseStartStatus.
- * Every failure is swallowed: status files must never disturb Discord.
+ * Start-status writer embedded in the hook, with constants baked in from @vestra/shared.
+ * Every failure is swallowed so status files never disturb Discord.
  */
 function statusSource(): string {
   const files = {

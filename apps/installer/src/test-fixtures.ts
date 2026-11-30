@@ -38,10 +38,7 @@ async function packMinimalAsar(root: string, version: string): Promise<string> {
   }
 }
 
-/**
- * Create an isolated Discord-like install with sentinel identity.
- * Defaults use obviously-fake versions (never a real installed version).
- */
+/** Isolated Discord-like install with a sentinel and an obviously fake version. */
 export async function createTestDiscordInstall(options?: {
   channel?: DiscordChannel | undefined;
   version?: string | undefined;
@@ -68,10 +65,7 @@ export async function createTestDiscordInstall(options?: {
   };
 }
 
-/**
- * Isolated discovery env so real `%LOCALAPPDATA%/Discord*` installs never
- * leak into tests. Combine with `extraRoots` pointing at fixtures.
- */
+/** Discovery env that hides real `%LOCALAPPDATA%/Discord*` installs; add fixtures via `extraRoots`. */
 export function isolatedEnv(emptyDir: string): Record<string, string | undefined> {
   return {
     LOCALAPPDATA: emptyDir,
