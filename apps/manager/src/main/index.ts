@@ -32,6 +32,11 @@ const maintenance = new MaintenanceController(service, {
 });
 const background = process.argv.includes("--maintain");
 if (background) {
+  // Recovery never opens a window, so it needs neither the GPU nor its
+  // software fallback. Measured idle footprint: 137 MB -> 84 MB. Not
+  // app.disableHardwareAcceleration(): that keeps a larger software GPU process.
+  app.commandLine.appendSwitch("disable-gpu");
+  app.commandLine.appendSwitch("disable-software-rasterizer");
   app.setName("Vestra Recovery");
   // Same id as the Setup Start Menu shortcut, so Windows shows our notifications.
   app.setAppUserModelId("dev.vestra.manager");

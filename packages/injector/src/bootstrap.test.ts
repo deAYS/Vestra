@@ -23,6 +23,11 @@ const denied = [
   "https://discord.com/popout",
   "https://discord.com:8443/app",
   "https://discord.com/developers/applications",
+  "https://discord.com/overlay",
+  "https://discord.com/",
+  // A client route is matched as a whole path segment.
+  "https://discord.com/shopping",
+  "https://discord.com/storefront",
 ];
 
 test("only exact Discord client origins and app routes are accepted", () => {
@@ -34,6 +39,28 @@ test("only exact Discord client origins and app routes are accepted", () => {
     "https://discord.com/register",
   ])
     assert.equal(isDiscordRendererUrl(url), true, url);
+});
+
+test("pages reached inside the client keep native access", () => {
+  // Shop, Nitro, Discover, Quests and the like are routes of the same window:
+  // settings must keep saving there and a reload must still load Vestra.
+  for (const path of [
+    "/shop",
+    "/shop/fullscreen",
+    "/store",
+    "/library",
+    "/discovery/servers",
+    "/discovery/quests",
+    "/discovery/applications",
+    "/guild-discovery",
+    "/quest-home",
+    "/message-requests",
+    "/family-center",
+    "/activities",
+    "/application-directory",
+  ])
+    for (const origin of ["https://discord.com", "https://canary.discord.com"])
+      assert.equal(isDiscordRendererUrl(origin + path), true, origin + path);
 });
 
 test("preload skips updater/external pages and subframes before loading Electron", () => {
@@ -67,6 +94,10 @@ test("sandboxed preload uses only Electron; bundle, plugin registration and runt
     },
     ipcRenderer: {
       async invoke(channel: string) {
+        if (channel === "vestra:native:started") {
+          order.push("reported");
+          return undefined;
+        }
         assert.equal(channel, "vestra:native:bootstrap");
         return {
           bundle: `window.Vestra = { Vestra: { Settings: { async connectStorage() { order.push('file-settings'); }, load() { order.push('settings'); } }, Native: { connect() { order.push('native'); } }, async start() { order.push('start'); } } };`,
@@ -76,6 +107,8 @@ test("sandboxed preload uses only Electron; bundle, plugin registration and runt
               source:
                 "order.push(window.Vestra.Settings ? 'plugin' : 'missing API')",
             },
+            // A file whose last expression never settles must not hold the runtime back.
+            { name: "Pending", source: "new Promise(() => {})" },
           ],
           loader: buildLoaderSource(),
         };
@@ -114,6 +147,7 @@ test("sandboxed preload uses only Electron; bundle, plugin registration and runt
     "plugin",
     "native",
     "start",
+    "reported",
   ]);
   vm.runInContext(buildPreloadSource({ splash: false }), context);
   await new Promise((resolve) => setTimeout(resolve, 5));
@@ -811,7 +845,7 @@ test("status channel falls back to the executable name without a receipt", () =>
   }
 });
 
-test("successful bootstrap records ok and keeps the launch record", async () => {
+test("a served payload is not a start; the renderer's report records ok and keeps the launch record", async () => {
   const appData = tempAppData();
   try {
     const { handlers, sender } = mainFixture("C:/Discord/Discord.exe", {
@@ -820,6 +854,9 @@ test("successful bootstrap records ok and keeps the launch record", async () => 
       discordVersion: "9.9.9",
     });
     await handlers.get("vestra:native:bootstrap")!(sender, {});
+    // The runtime has not run yet: a bundle or plugin can still fail or hang.
+    assert.equal(readStatus(appData, "stable").start, undefined);
+    await handlers.get("vestra:native:started")!(sender, []);
     const status = readStatus(appData, "stable");
     assert.equal(status.start?.ok, true);
     assert.equal(status.start?.reason, undefined);

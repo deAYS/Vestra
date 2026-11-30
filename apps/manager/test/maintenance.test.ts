@@ -296,3 +296,48 @@ onWindows("pruning keeps the runtime recovery is still running from", async () =
     await fs.rm(f.root, { recursive: true, force: true });
   }
 });
+
+import { mock } from "node:test";
+import * as nodeFs from "node:fs";
+import { readMaintenance } from "../src/main/maintenance.js";
+
+for (const [label, content] of [
+  ["an empty file", ""],
+  ["truncated JSON", '{"enabled": tr'],
+  ["the wrong shape", '{"enabled":"yes","channels":7}'],
+] as const)
+  test(`maintenance.json with ${label} does not lock Keep Vestra installed`, async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "vestra-maintenance-test-"));
+    try {
+      await fs.writeFile(path.join(home, "maintenance.json"), content);
+      // Like a missing file: nothing tracked, and the next save replaces it.
+      assert.deepEqual(await readMaintenance(home), { enabled: true, channels: [] });
+      const controller = new MaintenanceController(
+        { context: { homeDir: home } } as unknown as InstallerService,
+        { packaged: false, executable: "C:\Fixture\Vestra.exe", localAppData: path.join(home, "local") },
+        { exec: async () => ({}), launch: async () => {} },
+      );
+      await controller.setEnabled(false);
+      assert.equal((await readMaintenance(home)).enabled, false, "the toggle works and rewrites a valid file");
+    } finally {
+      await fs.rm(home, { recursive: true, force: true });
+    }
+  });
+
+test("a maintenance.json that cannot be read is an error, not an empty configuration", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "vestra-maintenance-test-"));
+  try {
+    await fs.writeFile(path.join(home, "maintenance.json"), '{"enabled":true,"channels":["stable"]}');
+    const busy = Object.assign(new Error("EBUSY: resource busy or locked, open"), { code: "EBUSY" });
+    const spy = mock.method(nodeFs.promises, "readFile", (() => Promise.reject(busy)) as typeof nodeFs.promises.readFile);
+    try {
+      // Reading it as empty would let the next save drop the tracked channels.
+      await assert.rejects(() => readMaintenance(home), /EBUSY/);
+    } finally {
+      spy.mock.restore();
+    }
+    assert.deepEqual((await readMaintenance(home)).channels, ["stable"]);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

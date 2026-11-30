@@ -12,7 +12,7 @@ import { s, vs } from "./theme.js";
 import { BrandMark, Icon } from "./Brand.js";
 import { ensureSettingsDesign } from "./design.js";
 import { useSettingsSnapshot } from "./hooks.js";
-import { DEFAULT_OVERLAY_KEYBIND, parseCombo } from "./keybind.js";
+import { resolveOverlayKeybind } from "./keybind.js";
 import type { PageProps, SettingsPageId } from "./types.js";
 import { LAUNCHER_HIDDEN_KEY } from "./Launcher.js";
 import { LAUNCHER_POSITION_KEY } from "./launcherPosition.js";
@@ -60,7 +60,7 @@ export function VestraSettingsPanel({
   };
   const snapshot = useSettingsSnapshot(settings);
   const savedCombo = snapshot.plugins["Vestra"]?.settings["overlayKeybind"];
-  const shortcut = typeof savedCombo === "string" && parseCombo(savedCombo) ? savedCombo : DEFAULT_OVERLAY_KEYBIND;
+  const shortcut = resolveOverlayKeybind(savedCombo);
   const icons = { settings: "home", plugins: "plugins", themes: "themes", quickcss: "code", troubleshoot: "shield", about: "info" } as const;
   const bisect = readBisect(settings);
   const notice = plugins.isSafeMode?.() === true

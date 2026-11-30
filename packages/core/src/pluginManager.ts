@@ -505,7 +505,12 @@ export class PluginManager {
     const boot: BootRun = { aborted: false };
     this.boot = boot;
     try {
-      for (const [name, state] of this.plugins) {
+      // Built-ins first: local and store plugins register before them, and a
+      // slow one must not hold back QuickCSS and the other built-ins.
+      const order = [...this.plugins].sort(
+        ([a], [b]) => Number(this.reserved.has(b)) - Number(this.reserved.has(a)),
+      );
+      for (const [name, state] of order) {
         if (boot.aborted) break;
         await this.enqueue(name, async () => {
           if (boot.aborted || state.toggledDuring === boot) return;

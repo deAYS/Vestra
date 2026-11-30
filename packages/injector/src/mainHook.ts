@@ -355,7 +355,8 @@ export function buildMainHookSource(options: MainHookOptions): string {
       for (const file of await readAddonFiles("plugins")) plugins.push({ name: file.filename.slice(0, -10), source: file.source });
       await addonFolder("themes");
     } catch (error) { console.warn("[Vestra] local addons unavailable:", error.message); }
-    writeStatus("start", { ok: true });
+    // No start record here: the payload has only been handed over. The preload
+    // reports "started" once the runtime is up, or "report" when it fails.
     return { bundle, loader, plugins };
   });
 
@@ -400,8 +401,8 @@ export function buildMainHookSource(options: MainHookOptions): string {
     });
   }
 
-  // Internal: the preload reports a successful start that reused its cached
-  // payload (no new bootstrap call), so the status reflects this session.
+  // Internal: the preload reports every successful runtime start, so the
+  // status says "started" only after the runtime actually came up.
   ipcMain.handle(PREFIX + "started", async (event) => {
     assertSender(event);
     writeStatus("start", { ok: true });

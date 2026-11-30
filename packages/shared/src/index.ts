@@ -48,7 +48,13 @@ export type VestraNativeChannel = (typeof VESTRA_NATIVE_CHANNELS)[number];
 /** IPC prefix namespacing Vestra channels on the Electron ipc bus. */
 export const VESTRA_IPC_PREFIX = "vestra:native:" as const;
 
-/** Exact app origins/routes only. Never grant native access to OAuth or embeds. */
+/**
+ * Exact app origins/routes only. Never grant native access to OAuth, popout,
+ * overlay or embed pages. The client changes route without reloading, so every
+ * page of the main window is listed: a missing one loses native access there
+ * (settings stop saving) and a reload on it would skip Vestra. Self-contained:
+ * the preload and the main hook embed this function's source.
+ */
 export function isDiscordRendererUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -56,7 +62,7 @@ export function isDiscordRendererUrl(value: string): boolean {
       url.protocol === "https:" &&
       url.port === "" &&
       /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/.test(url.hostname) &&
-      /^\/(?:channels(?:\/|$)|(?:app|login|register)(?:\/|$))/.test(
+      /^\/(?:channels|app|login|register|store|shop|library|discovery|guild-discovery|quest-home|message-requests|family-center|activities|application-directory)(?:\/|$)/.test(
         url.pathname,
       )
     );

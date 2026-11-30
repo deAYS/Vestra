@@ -79,11 +79,22 @@ export const ThemeSchema = z.object({
 });
 export type Theme = z.infer<typeof ThemeSchema>;
 
+const MAX_THEMES = 32;
+
 export const VestraSettingsSchema = z.object({
   plugins: z.record(PluginSettingsEntrySchema).default({}),
   customCss: CustomCssSchema.default({ enabled: false, css: "" }),
-  themes: z.array(ThemeSchema).max(32).default([]),
+  themes: z.array(ThemeSchema).max(MAX_THEMES).default([]),
 });
+
+/** One sentence for the first problem: validation errors are shown to the user as they are. */
+function describeIssue(error: z.ZodError, subject: string): string {
+  const issue = error.issues[0];
+  if (!issue) return `${subject} is invalid.`;
+  const index = issue.path.find((part) => typeof part === "number");
+  const field = issue.path.filter((part) => typeof part === "string").join(".");
+  return `${subject}${typeof index === "number" ? ` ${index + 1}` : ""} is invalid${field ? ` (${field})` : ""}: ${issue.message}`;
+}
 
 export type VestraSettings = z.infer<typeof VestraSettingsSchema>;
 
@@ -672,7 +683,13 @@ export class SettingsStore {
   }
 
   setThemes(themes: readonly Theme[]): void {
-    const checked = z.array(ThemeSchema).max(32).parse(themes);
+    if (themes.length > MAX_THEMES)
+      throw new TypeError(
+        `Your library is full (${MAX_THEMES} themes). Remove a theme before adding another.`,
+      );
+    const parsed = z.array(ThemeSchema).safeParse(themes);
+    if (!parsed.success) throw new TypeError(describeIssue(parsed.error, "Theme"));
+    const checked = parsed.data;
     if (JSON.stringify(checked).length > 18_000_000)
       throw new TypeError(
         "Your theme library is too large. Remove an image or a theme before saving.",
@@ -712,16 +729,15 @@ export class SettingsStore {
   ): void {
     if (!this.state.themes.some((theme) => theme.id === id))
       throw new TypeError("Theme not found.");
+    const parsed = value ? ThemeCustomizationSchema.safeParse(value) : undefined;
+    if (parsed && !parsed.success)
+      throw new TypeError(describeIssue(parsed.error, "Appearance"));
+    const customization = parsed?.data;
     this.setThemes(
       this.state.themes.map((theme) => {
         if (theme.id !== id) return theme;
         const { customization: _previous, ...original } = theme;
-        return value
-          ? {
-              ...original,
-              customization: ThemeCustomizationSchema.parse(value),
-            }
-          : original;
+        return customization ? { ...original, customization } : original;
       }),
     );
   }

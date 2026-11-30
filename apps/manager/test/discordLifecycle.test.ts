@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DiscordLifecycle,
   belongsToRoot,
+  taskkillArgs,
   type DiscordSystem,
   type DiscordProcess,
 } from "../src/main/discordLifecycle.js";
@@ -129,6 +130,40 @@ test("path scoping cannot close another channel or sibling-prefix directory", ()
     true,
   );
   assert.equal(belongsToRoot("Discord.exe", target.rootDir), false);
+});
+test("stopping Discord never kills the process tree", () => {
+  // Discord's own "Open Manager" starts the Manager as a Discord child, and
+  // browsers or games Discord launched are its children too: a tree kill
+  // (/T) would end them with it.
+  const args = taskkillArgs([10, 20, 30]);
+  assert.equal(args.includes("/T"), false);
+  assert.deepEqual(args, ["/PID", "10", "/PID", "20", "/PID", "30", "/F"]);
+});
+test("every Discord process of the installation is stopped in one step", async () => {
+  const h = harness();
+  const executable = target.appDir + "\\Discord.exe";
+  let running: DiscordProcess[] = [
+    { pid: 1, executable },
+    { pid: 4, executable },
+    { pid: 5, executable },
+    { pid: 2, executable: "C:\\Fixture\\DiscordCanary\\app-1.0.1\\DiscordCanary.exe" },
+  ];
+  const stops: number[][] = [];
+  const system: DiscordSystem = {
+    ...h.system,
+    async processes() {
+      return [...running];
+    },
+    async stop() {
+      throw new Error("one taskkill per process is not expected");
+    },
+    async stopAll(processes) {
+      stops.push(processes.map((proc) => proc.pid));
+      running = running.filter((proc) => !processes.some((gone) => gone.pid === proc.pid));
+    },
+  };
+  await new DiscordLifecycle(h.service, system).run("repair", "stable");
+  assert.deepEqual(stops, [[1, 4, 5]]);
 });
 test("Install closes only the selected Discord, force installs, verifies and relaunches", async () => {
   const h = harness();

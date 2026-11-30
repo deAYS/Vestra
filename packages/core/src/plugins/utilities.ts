@@ -209,6 +209,24 @@ function enhance(
   };
 }
 
+/**
+ * Building an Intl.DateTimeFormat costs far more than using one, and every
+ * visible message has a timestamp: keep one per locale and option set.
+ */
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+function dateFormatter(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale ?? ""}|${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 export function formatTimestamp(
   iso: string,
   locale?: string,
@@ -216,7 +234,7 @@ export function formatTimestamp(
 ): string | undefined {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return undefined;
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormatter(locale, {
     year: "numeric",
     month: "short",
     day: "2-digit",
@@ -260,7 +278,7 @@ export const FullTimestamps = eventPlugin(
           ownTitle = text;
           element.setAttribute("title", text);
           if (!element.closest('h2,[class*="header_"]')) {
-            element.setAttribute("data-vestra-time-compact", new Intl.DateTimeFormat(undefined, {
+            element.setAttribute("data-vestra-time-compact", dateFormatter(undefined, {
               hour: "2-digit",
               minute: "2-digit",
               hourCycle: booleanOption("FullTimestamps", "twelveHour", false) ? "h12" : "h23",
@@ -451,9 +469,23 @@ export const ImageZoom = eventPlugin(
       x = 0,
       y = 0,
       zoom = numberOption("ImageZoom", "zoom", 2, 1.25, 8);
+    // A cancellable wheel listener on the document makes every scroll wait
+    // for the main thread, so it is registered only while the lens is open.
+    let wheelBound = false;
+    const bindWheel = (on: boolean): void => {
+      if (on === wheelBound) return;
+      wheelBound = on;
+      if (on)
+        document.addEventListener("wheel", wheel, {
+          passive: false,
+          capture: true,
+        });
+      else document.removeEventListener("wheel", wheel, true);
+    };
     const hide = (): void => {
       image = undefined;
       lens.style.display = "none";
+      bindWheel(false);
     };
     const paint = (): void => {
       if (!image?.isConnected) {
@@ -509,6 +541,7 @@ export const ImageZoom = eventPlugin(
       x = event.clientX;
       y = event.clientY;
       paint();
+      if (image) bindWheel(true);
     };
     const wheel = (event: WheelEvent): void => {
       if (!modifierMatches("ImageZoom", event) || !image || event.deltaY === 0)
@@ -525,10 +558,6 @@ export const ImageZoom = eventPlugin(
       if (["Alt", "Control", "Meta", "Escape"].includes(event.key)) hide();
     };
     document.addEventListener("mousemove", move);
-    document.addEventListener("wheel", wheel, {
-      passive: false,
-      capture: true,
-    });
     document.addEventListener("keyup", key);
     window.addEventListener("blur", hide);
     window.addEventListener("scroll", hide, true);
@@ -543,7 +572,7 @@ export const ImageZoom = eventPlugin(
     });
     return () => {
       document.removeEventListener("mousemove", move);
-      document.removeEventListener("wheel", wheel, true);
+      bindWheel(false);
       document.removeEventListener("keyup", key);
       window.removeEventListener("blur", hide);
       window.removeEventListener("scroll", hide, true);

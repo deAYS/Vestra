@@ -6,10 +6,10 @@ import type {
 import type { SettingsStore } from "../api/settings.js";
 import type { PluginManagerLike } from "./types.js";
 import {
-  DEFAULT_OVERLAY_KEYBIND,
   combosEqual,
   formatCombo,
   isBindable,
+  resolveOverlayKeybind,
 } from "./keybind.js";
 import { useSettingsSnapshot } from "./hooks.js";
 import { s } from "./theme.js";
@@ -28,8 +28,9 @@ export function shortcutConflict(
   if (
     name !== "Vestra" &&
     same(
-      settings.getPluginSetting("Vestra", "overlayKeybind") ??
-        DEFAULT_OVERLAY_KEYBIND,
+      resolveOverlayKeybind(
+        settings.getPluginSetting("Vestra", "overlayKeybind"),
+      ),
     )
   )
     return "Open Vestra";

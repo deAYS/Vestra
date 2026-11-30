@@ -85,6 +85,28 @@ test("the start timeout is 15 seconds", () => {
   assert.equal(PLUGIN_START_TIMEOUT_MS, 15000);
 });
 
+test("built-in plugins start before local plugins that registered first", async () => {
+  const { clock, manager } = setup();
+  const order: string[] = [];
+  const builtin = {
+    ...fixture,
+    name: "QuickCSS",
+    enabledByDefault: true,
+    start() {
+      order.push(`QuickCSS@${clock.now()}`);
+    },
+  };
+  manager.reserveNames([builtin]);
+  // Local and store plugins load before the runtime registers its built-ins.
+  manager.register({ ...fixture, name: "SlowLocal", enabledByDefault: true, start: () => new Promise<void>(() => {}) });
+  manager.register(builtin);
+  const booting = manager.startEnabled();
+  await clock.drain();
+  assert.deepEqual(order, ["QuickCSS@0"], "the user's CSS does not wait behind a slow local plugin");
+  await clock.advance(PLUGIN_START_TIMEOUT_MS);
+  await booting;
+});
+
 test("a never-resolving start does not delay the next plugin beyond 15 s and stays enabled", async () => {
   const { clock, settings, manager } = setup();
   let nextStartedAt: number | undefined;

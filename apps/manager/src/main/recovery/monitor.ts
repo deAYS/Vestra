@@ -57,6 +57,8 @@ export interface RecoveryDeps {
 
 interface Task {
   cancelled: boolean;
+  /** The Discord version this waiter or backoff belongs to. */
+  version: string;
 }
 
 function errorCode(error: unknown): unknown {
@@ -246,9 +248,16 @@ export class RecoveryMonitor {
     step: Step,
   ): Promise<void> {
     const { channel } = target;
-    // A waiter or backoff already owns this channel.
-    if (this.tasks.has(channel)) return;
     const version = versionOf(target);
+    const owner = this.tasks.get(channel);
+    if (owner) {
+      // A waiter or backoff already owns this version.
+      if (owner.version === version) return;
+      // A newer version was staged meanwhile. Waiting for the old one to exit
+      // no longer matters: drop that wait so this one is patched ahead.
+      owner.cancelled = true;
+      this.tasks.delete(channel);
+    }
     if (this.installing(target, version)) return;
     const signature = await this.ready(target, step);
     if (signature === null || this.installing(target, version)) return;
@@ -274,7 +283,9 @@ export class RecoveryMonitor {
       const due = previous.at + BACKOFF_MS[attempts - 1]!;
       const remaining = due - this.deps.now();
       if (remaining > 0) {
-        this.schedule(channel, "retry", () => this.deps.wait(remaining));
+        this.schedule(channel, version, "retry", () =>
+          this.deps.wait(remaining),
+        );
         return;
       }
     }
@@ -387,7 +398,7 @@ export class RecoveryMonitor {
       signature,
     });
     if (!failed)
-      this.schedule(channel, "retry", () =>
+      this.schedule(channel, version, "retry", () =>
         this.deps.wait(BACKOFF_MS[next - 1]!),
       );
   }
@@ -416,7 +427,7 @@ export class RecoveryMonitor {
         this.deps.onError?.(error);
       }
     }
-    this.schedule(channel, "exit", async (task) => {
+    this.schedule(channel, version, "exit", async (task) => {
       while (!task.cancelled && pids.some((pid) => this.deps.isAlive(pid)))
         await this.deps.wait(POLL_MS);
     });
@@ -425,10 +436,11 @@ export class RecoveryMonitor {
   /** Runs `body` in the background, then re-evaluates the channel. */
   private schedule(
     channel: DiscordChannel,
+    version: string,
     step: Step,
     body: (task: Task) => Promise<void>,
   ): void {
-    const task: Task = { cancelled: false };
+    const task: Task = { cancelled: false, version };
     this.tasks.set(channel, task);
     const done = (async () => {
       try {

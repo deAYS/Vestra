@@ -10,7 +10,8 @@ import {
   DEFAULT_OVERLAY_KEYBIND,
   comboMatches,
   isBindable,
-  parseCombo,
+  isTextEditingCombo,
+  resolveOverlayKeybind,
 } from "./keybind.js";
 import type { PageProps, VestraUIDeps } from "./types.js";
 import { BrandMark, Icon } from "./Brand.js";
@@ -73,8 +74,11 @@ export const overlayController = createOverlayController();
 /** Read the active keybind combo, falling back to the default when unset/invalid. */
 export function getOverlayKeybind(settings: SettingsStore): string {
   try {
-    const raw = settings.getPluginSetting("Vestra", KEYBIND_SETTING_KEY);
-    if (typeof raw === "string" && parseCombo(raw) !== undefined) return raw;
+    // A saved chord the text box needs (the old default pasted as plain text)
+    // is not honoured: this shortcut also fires while typing.
+    return resolveOverlayKeybind(
+      settings.getPluginSetting("Vestra", KEYBIND_SETTING_KEY),
+    );
   } catch (err: unknown) {
     Logger.captureError(err, "Overlay.keybind.read");
   }
@@ -89,6 +93,11 @@ export function setOverlayKeybind(
   if (!isBindable(combo)) {
     throw new TypeError(
       `"${combo}" is not a safe overlay keybind (use a modifier or function key).`,
+    );
+  }
+  if (isTextEditingCombo(combo)) {
+    throw new TypeError(
+      `"${combo}" is used for typing or pasting in Discord's text box.`,
     );
   }
   settings.setPluginSetting("Vestra", KEYBIND_SETTING_KEY, combo);

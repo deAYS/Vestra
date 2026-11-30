@@ -40,10 +40,11 @@ export class NativeDeniedError extends Error {
   }
 }
 
+/** `ancestors` is the chain of containers being walked: a value may appear twice, but not inside itself. */
 function rejectUnserializable(
   value: unknown,
   path: string,
-  seen?: Set<unknown>,
+  ancestors: unknown[] = [],
 ): void {
   if (
     typeof value === "function" ||
@@ -55,22 +56,22 @@ function rejectUnserializable(
     );
   }
   if (typeof value === "object" && value !== null) {
-    const visited = seen ?? new Set<unknown>();
-    if (visited.has(value)) {
+    if (ancestors.includes(value)) {
       throw new NativeDeniedError(
         `Native args must be serializable (circular at ${path}).`,
       );
     }
-    visited.add(value);
+    ancestors.push(value);
     if (Array.isArray(value)) {
       value.forEach((item, i) => {
-        rejectUnserializable(item, `${path}[${i}]`, visited);
+        rejectUnserializable(item, `${path}[${i}]`, ancestors);
       });
-      return;
+    } else {
+      for (const [key, item] of Object.entries(value)) {
+        rejectUnserializable(item, `${path}.${key}`, ancestors);
+      }
     }
-    for (const [key, item] of Object.entries(value)) {
-      rejectUnserializable(item, `${path}.${key}`, visited);
-    }
+    ancestors.pop();
   }
 }
 

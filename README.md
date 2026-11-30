@@ -18,7 +18,7 @@ are planned; they are not part of this release.
 1. Download the **Setup** or **Portable** Windows x64 build from [Releases](https://github.com/deAYS/Vestra/releases).
 2. Open Vestra Manager, select your Discord installation and click **Install Vestra**.
 3. The Manager closes the selected Discord, installs and verifies Vestra, then reopens Discord. Active calls and streams disconnect during this operation.
-4. Click the floating **Vestra** button or press **Ctrl+Shift+V**.
+4. Click the floating **Vestra** button or press **Alt+V**.
 5. Pick a theme and enable the plugins you want.
 
 **Windows may show a warning.** The Windows builds are not code-signed yet, so

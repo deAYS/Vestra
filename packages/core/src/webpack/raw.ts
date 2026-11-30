@@ -92,9 +92,48 @@ export function getModuleCache(requireFn: unknown): Record<string, unknown> | un
   return isRecord(cache) ? cache : undefined;
 }
 
+/** Minified export names are at most this long (`Z`, `ZP`, `Ay`…). */
+const MAX_MINIFIED_KEY_LENGTH = 3;
+
 /**
- * Yield cached `{ id, exports }`, skipping entries that throw.
- * `includeDefault` also yields `.default` objects as candidates.
+ * What a filter is tested against for one module, in order: the exports
+ * object, its `default`, then the values behind minified export keys.
+ * Discord's production bundle exports its stores and components under such
+ * keys, so they are reachable only this way. A getter that throws (a module
+ * still initialising) is skipped.
+ */
+export function* exportCandidates(exports: WebpackExports): Generator<WebpackExports> {
+  yield exports;
+  let def: unknown;
+  try {
+    def = exports["default"];
+  } catch {
+    def = undefined;
+  }
+  if (isRecord(def) && def !== exports) yield def;
+  // A module that exports the global object or a list has no minified keys.
+  if (exports === globalThis || Array.isArray(exports)) return;
+  let keys: string[];
+  try {
+    keys = Object.keys(exports);
+  } catch {
+    return;
+  }
+  for (const key of keys) {
+    if (key.length > MAX_MINIFIED_KEY_LENGTH) continue;
+    let value: unknown;
+    try {
+      value = exports[key];
+    } catch {
+      continue;
+    }
+    if (isRecord(value) && value !== exports && value !== def) yield value;
+  }
+}
+
+/**
+ * Yield cached `{ id, exports }`, skipping entries that throw. `includeDefault` also yields
+ * `.default` and minified export keys (see `exportCandidates`), so `find` returns the match.
  */
 export function* enumerateModules(
   requireFn: unknown,
@@ -103,23 +142,21 @@ export function* enumerateModules(
   const cache = getModuleCache(requireFn);
   if (cache === undefined) return;
   const includeDefault = options?.includeDefault ?? true;
-  for (const [id, mod] of Object.entries(cache)) {
+  for (const id of Object.keys(cache)) {
     let exports: unknown;
     try {
+      const mod = cache[id];
       exports = isRecord(mod) ? mod["exports"] : undefined;
     } catch {
       continue;
     }
     if (!isRecord(exports)) continue;
-    yield { id, exports: exports as WebpackExports };
-    if (includeDefault) {
-      try {
-        const def = exports["default"];
-        if (isRecord(def) && def !== exports) yield { id, exports: def };
-      } catch {
-        // Ignore.
-      }
+    if (!includeDefault) {
+      yield { id, exports: exports as WebpackExports };
+      continue;
     }
+    for (const candidate of exportCandidates(exports as WebpackExports))
+      yield { id, exports: candidate };
   }
 }
 

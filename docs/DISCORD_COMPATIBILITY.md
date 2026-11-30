@@ -223,3 +223,41 @@ plugin start is limited to 15 s: the plugin stays enabled, is retried at the nex
 launch and shows the error on its card. A store or local plugin named like a
 built-in plugin is skipped with a console warning. Webpack lookups are cached and
 module waits wake on registration, with a 250 ms fallback check.
+
+## Style recalculation, input and reach — 2026-11-29
+
+Liquid Glass 2.3.1 and the appearance generator no longer reset
+`--vestra-glass-image` through a rule that had `:has()` ahead of a universal
+subject (`… :has(>…)) > *`). Chromium cannot narrow such a rule, so every
+child-list or class change restyled the whole app. Home's content child resets
+the variable instead. Measured in Electron 34 (Chromium 132) on an
+8,282-element Discord-shaped fixture, inserting one message cost 39–72 ms before
+and 0.4–0.7 ms after. Liquid Glass 2.3.0 upgrades automatically; a test rejects
+any theme or generated rule of that shape.
+
+Also in this change:
+
+- Edits of QuickCSS that is already live apply after a 150 ms pause in typing;
+  switching it on or off stays immediate.
+- ImageZoom registers its cancellable wheel listener only while the lens is
+  open. FullTimestamps reuses its date formatters.
+- Built-in plugins start before local and store plugins. A plugin file that
+  ends in a pending promise no longer holds the runtime back, and the start
+  status is recorded when the runtime reports it, not when its files are served.
+- The module finder also tests values behind minified export keys (`Z`, `ZP`,
+  `A`…), so `Discord.UserStore`, `Dispatcher` and `findByProps` can resolve
+  against a production bundle.
+- Pages reached inside the client (Shop, Nitro, Discover, Quests, Library,
+  message requests) keep native access: settings save there and a reload there
+  still loads Vestra.
+- The default shortcut is Alt+V. Ctrl+Shift+V pastes as plain text in a text
+  box, and this shortcut also works while typing; a chord the text box needs is
+  refused for it.
+- Manager stops only the installation's own Discord processes, in one step and
+  without a tree kill: a tree kill also ended a Manager opened from Discord and
+  anything else Discord had started. Recovery patches a version staged while it
+  waits for the running one to exit, and runs without a GPU process (measured
+  137 MB to 84 MB idle).
+
+These are unit, fixture and synthetic-page checks, not a logged-in Discord
+validation.

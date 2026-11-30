@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Logger } from "../api/logger.js";
-import { formatCombo, isBindable } from "./keybind.js";
+import { formatCombo, isBindable, isTextEditingCombo } from "./keybind.js";
 import { getOverlayKeybind, setOverlayKeybind } from "./Overlay.js";
 import { useRefreshCounter, useSettingsSnapshot } from "./hooks.js";
 import { s } from "./theme.js";
@@ -275,7 +275,13 @@ function KeybindCard({
       const combo = formatCombo(event);
       if (combo === "" || !isBindable(combo)) {
         setError(
-          "Press a modifier combo (e.g. Ctrl+Shift+V) or a function key.",
+          "Press a modifier combo (e.g. Alt+V) or a function key.",
+        );
+        return;
+      }
+      if (isTextEditingCombo(combo)) {
+        setError(
+          "Discord's text box uses that shortcut for typing or pasting. Choose another.",
         );
         return;
       }

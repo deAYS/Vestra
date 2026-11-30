@@ -2,7 +2,7 @@
  * @name Vestra Liquid Glass
  * @author Vestra
  * @description Pearl glass, translucent floating panels and soft prismatic light.
- * @version 2.3.0
+ * @version 2.3.1
  */
 :root,body,:is(.theme-dark,.theme-darker,.theme-midnight,.theme-light,.custom-theme-background):not(.custom-user-profile-theme){
   color-scheme:dark;
@@ -158,7 +158,9 @@ html,body{background:#262132!important;}
   border-radius:22px!important;
   box-shadow:var(--glass-shadow)!important;
 }
-#app-mount :is([class*="guilds_"],[class*="sidebarList_"],[class*="privateChannels_"],[class*="chat_"],[class*="membersWrap_"],[class*="panels_"],[class*="channelTextArea_"],[class*="container_"]:has(>[class*="tabBody_"]))>*{--vestra-glass-image:none;}
+#app-mount :is([class*="guilds_"],[class*="sidebarList_"],[class*="privateChannels_"],[class*="chat_"],[class*="membersWrap_"],[class*="panels_"],[class*="channelTextArea_"])>*{--vestra-glass-image:none;}
+/* Home resets through its content child. A relational selector ahead of a universal subject makes Chromium restyle the whole app on every DOM change. */
+#app-mount [class*="container_"]>[class*="tabBody_"]{--vestra-glass-image:none;}
 :root[data-vestra-glass="layer"] #app-mount{isolation:isolate;}
 :root[data-vestra-glass="layer"] #app-mount::before{content:"";position:fixed;inset:-52px;pointer-events:none;z-index:-1;background:var(--vestra-custom-wallpaper,var(--vestra-wallpaper));filter:blur(26px) saturate(125%);}
 #app-mount [class*="channelTextArea_"]:focus-within{border-color:#ffffff65!important;box-shadow:var(--glass-shadow),0 0 0 3px #ddcfff0c!important;}

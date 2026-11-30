@@ -22,29 +22,46 @@ export interface MaintenanceConfig {
   runtime?: string;
 }
 
+/**
+ * A missing file means nothing is tracked yet. So does an unparsable or
+ * misshapen one: rejecting there would fail the status and both toggles for
+ * good, and the next save replaces the file anyway. A file that exists but
+ * cannot be read still rejects, so a later save never drops tracked channels.
+ */
 export async function readMaintenance(
   home: string,
 ): Promise<MaintenanceConfig> {
+  const untracked = (): MaintenanceConfig => ({ enabled: true, channels: [] });
+  let text: string;
   try {
-    const parsed = JSON.parse(
-      await fs.promises.readFile(path.join(home, "maintenance.json"), "utf8"),
+    text = await fs.promises.readFile(
+      path.join(home, "maintenance.json"),
+      "utf8",
     );
-    if (typeof parsed.enabled !== "boolean" || !Array.isArray(parsed.channels))
-      throw new Error("Invalid maintenance configuration.");
-    return {
-      enabled: parsed.enabled,
-      channels: [
-        ...new Set<DiscordChannel>(parsed.channels.filter(isDiscordChannel)),
-      ],
-      ...(typeof parsed.runtime === "string"
-        ? { runtime: parsed.runtime }
-        : {}),
-    };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return { enabled: true, channels: [] };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return untracked();
     throw error;
   }
+  let parsed: { enabled?: unknown; channels?: unknown; runtime?: unknown };
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return untracked();
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    typeof parsed.enabled !== "boolean" ||
+    !Array.isArray(parsed.channels)
+  )
+    return untracked();
+  return {
+    enabled: parsed.enabled,
+    channels: [
+      ...new Set<DiscordChannel>(parsed.channels.filter(isDiscordChannel)),
+    ],
+    ...(typeof parsed.runtime === "string" ? { runtime: parsed.runtime } : {}),
+  };
 }
 
 function isActive(config: MaintenanceConfig): boolean {

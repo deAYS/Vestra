@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createWebpackFinder } from "./webpack/finder.js";
 import { getWebpackRequire, onModulesRegistered, resetModuleRegistration } from "./webpack/raw.js";
 import { waitForModule } from "./webpack/waitFor.js";
-import { defineWrapper } from "./discord/wrappers.js";
+import { createDispatcher, createUserStore, defineWrapper } from "./discord/wrappers.js";
 import type { WebpackFinder } from "./webpack/index.js";
 
 type Cache = Record<string, unknown>;
@@ -131,6 +131,80 @@ test("findByProps / findByDisplayName / findStore scan the module cache once per
   assert.throws(() => finder.findByProps(), /at least one prop/);
   assert.throws(() => finder.findByDisplayName(""), /non-empty name/);
   assert.throws(() => finder.findStore(""), /non-empty name/);
+});
+
+test("exports behind minified keys are found, returned and re-validated", () => {
+  // Discord's production bundle exports its stores as `Z`, `ZP`, `A`, `Ay`…
+  const { req, c, scans } = fakeRequire();
+  class UserStore {
+    getCurrentUser(): { id: string } {
+      return { id: "1" };
+    }
+    getUser(id: string): { id: string } {
+      return { id };
+    }
+    getName(): string {
+      return "UserStore";
+    }
+  }
+  const store = new UserStore() as unknown as Record<string, unknown>;
+  const dispatcher = { dispatch() {}, subscribe() {}, unsubscribe() {} };
+  c["5"] = { exports: { Z: store } };
+  c["6"] = { exports: { A: dispatcher, Ay: 1 } };
+  const finder = createWebpackFinder({ source: () => req });
+
+  assert.equal(finder.findByProps("getCurrentUser", "getUser"), store, "the matching export itself is returned");
+  assert.equal(finder.findStore("UserStore"), store);
+  assert.equal(finder.findByProps("dispatch", "subscribe", "unsubscribe"), dispatcher);
+  const isDispatcher = (e: Record<string, unknown>): boolean => e === dispatcher;
+  assert.equal(finder.find(isDispatcher), dispatcher);
+
+  const before = scans();
+  assert.equal(finder.findByProps("getCurrentUser", "getUser"), store);
+  assert.equal(finder.find(isDispatcher), dispatcher);
+  assert.equal(scans(), before, "remembered ids re-validate without a scan");
+
+  const replaced = new UserStore() as unknown as Record<string, unknown>;
+  c["5"] = { exports: { ZP: replaced } };
+  assert.equal(finder.findByProps("getCurrentUser", "getUser"), replaced, "same id, new export key: re-read");
+});
+
+test("an export getter that throws is skipped, not reported", () => {
+  const { req, c } = fakeRequire();
+  const { logger, errors } = countingLogger();
+  const target = { marker: true };
+  const exports: Record<string, unknown> = {};
+  Object.defineProperty(exports, "B", {
+    enumerable: true,
+    get() {
+      throw new ReferenceError("still initialising");
+    },
+  });
+  Object.defineProperty(exports, "Z", { enumerable: true, get: () => target });
+  c["5"] = { exports };
+  const finder = createWebpackFinder({ source: () => req, logger });
+  assert.equal(finder.findByProps("marker"), target);
+  assert.equal(errors(), 0);
+});
+
+test("the Discord wrappers resolve stores exported under minified keys", () => {
+  const { req, c } = fakeRequire();
+  const store = {
+    getCurrentUser: () => ({ id: "42", username: "me" }),
+    getUser: (id: string) => ({ id }),
+  };
+  const calls: string[] = [];
+  const dispatcher = {
+    dispatch: (event: { type: string }) => void calls.push(event.type),
+    subscribe() {},
+    unsubscribe() {},
+  };
+  c["5"] = { exports: { Z: store } };
+  c["6"] = { exports: { h: dispatcher } };
+  const finder = createWebpackFinder({ source: () => req });
+  assert.equal(createUserStore({ finder }).get()?.getCurrentUser()?.id, "42");
+  createDispatcher({ finder }).get()?.dispatch({ type: "VESTRA_TEST" });
+  assert.deepEqual(calls, ["VESTRA_TEST"]);
 });
 
 test("a cached id is re-validated: replaced exports are re-read, stale ids rescan", () => {
