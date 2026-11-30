@@ -12,6 +12,7 @@ import type {
   MaintenanceStatus,
   RunStatusMap,
 } from "../shared/types.js";
+import type { CacheClearResult, HealthReport } from "../shared/doctor.js";
 import type { UpdateState } from "../shared/updates.js";
 
 export interface VestraManagerApi {
@@ -31,6 +32,8 @@ export interface VestraManagerApi {
   uninstall(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   restartDiscord(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   discordRunning(args: { channels: DiscordChannel[] }): Promise<boolean>;
+  clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult>;
+  discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport>;
   runStatus(): Promise<RunStatusMap>;
   onProgress(listener: (event: InstallerProgressEvent) => void): () => void;
   isDevelopmentBuild(): boolean;

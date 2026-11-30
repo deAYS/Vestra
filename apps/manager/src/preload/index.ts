@@ -10,6 +10,7 @@ import type {
   MaintenanceStatus,
   RunStatusMap,
 } from "../shared/types.js";
+import type { CacheClearResult, HealthReport } from "../shared/doctor.js";
 import type {
   DiscordChannel,
   ManagerWindowAction,
@@ -35,6 +36,8 @@ export interface VestraManagerApi {
   uninstall(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   restartDiscord(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   discordRunning(args: { channels: DiscordChannel[] }): Promise<boolean>;
+  clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult>;
+  discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport>;
   runStatus(): Promise<RunStatusMap>;
   onProgress(listener: (event: InstallerProgressEvent) => void): () => void;
   isDevelopmentBuild(): boolean;
@@ -71,6 +74,9 @@ const api: VestraManagerApi = {
   uninstall: (args) => ipcRenderer.invoke(MANAGER_IPC.uninstall, args),
   restartDiscord: (args) => ipcRenderer.invoke(MANAGER_IPC.restartDiscord, args),
   discordRunning: (args) => ipcRenderer.invoke(MANAGER_IPC.discordRunning, args),
+  clearDiscordCache: (args) =>
+    ipcRenderer.invoke(MANAGER_IPC.clearDiscordCache, args),
+  discordHealth: (args) => ipcRenderer.invoke(MANAGER_IPC.discordHealth, args),
   runStatus: () => ipcRenderer.invoke(MANAGER_IPC.runStatus),
   maintenanceStatus: () => ipcRenderer.invoke(MANAGER_IPC.maintenanceStatus),
   setMaintenance: (enabled) =>

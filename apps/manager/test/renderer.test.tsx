@@ -45,6 +45,7 @@ import type {
   StatusSummary,
 } from "../src/shared/types.js";
 import type { UpdateState } from "../src/shared/updates.js";
+import type { CacheClearResult, HealthReport } from "../src/shared/doctor.js";
 import type { RunState } from "@vestra/shared";
 import type { ChannelRecovery } from "../src/shared/recovery.js";
 
@@ -253,6 +254,46 @@ class FakeApi {
       ok: true,
       results: [
         { asarPath: `/fake/${channel}/app.asar`, channel, ok: true, action: "repaired" },
+      ],
+    };
+  }
+
+  cacheResult: Omit<CacheClearResult, "channel"> = {
+    freedBytes: 42 * 1024 * 1024,
+    cleared: ["Cache", "Code Cache", "GPUCache"],
+    failed: [],
+  };
+  failClearCache: string | null = null;
+  clearGate: Promise<void> | null = null;
+  async clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult> {
+    this.calls.push({ method: "clearDiscordCache", args });
+    if (this.clearGate !== null) await this.clearGate;
+    if (this.failClearCache !== null) throw new Error(this.failClearCache);
+    return { channel: args.channels[0] as DiscordChannel, ...this.cacheResult };
+  }
+
+  failHealth: string | null = null;
+  async discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport> {
+    this.calls.push({ method: "discordHealth", args });
+    if (this.failHealth !== null) throw new Error(this.failHealth);
+    return {
+      channel: args.channels[0] as DiscordChannel,
+      findings: [
+        { id: "running", level: "ok", text: "Discord is running." },
+        {
+          id: "disk",
+          level: "warn",
+          text: "Only 1.2 GB free on C:.",
+          hint: "Free up some space. Discord updates can fail on a full drive.",
+        },
+        { id: "old-versions", level: "info", text: "3 older Discord versions still on disk (900 MB)." },
+        {
+          id: "cache",
+          level: "info",
+          text: "Discord's cache uses 42 MB.",
+          hint: "Clearing it can fix slow loading or broken images.",
+          action: "clear-cache",
+        },
       ],
     };
   }
@@ -521,7 +562,13 @@ describe("manager renderer", () => {
     await mount();
     assert.equal(statusOf("canary"), "Not installed");
     assert.equal(byTestId("install-canary")?.textContent, "Install Vestra");
-    assert.equal(byTestId("row-menu-canary"), null, "nothing to repair or remove");
+    await click(byTestId("row-menu-canary"));
+    const items = Array.from(container.querySelectorAll('[role="menuitem"]'));
+    assert.deepEqual(
+      items.map((item) => item.textContent),
+      ["Clear Discord cache", "Check Discord health"],
+      "only the Discord tools: nothing to repair or remove",
+    );
   });
 
   test("7. shallow installed shows Checking…, never active", async () => {
@@ -601,7 +648,7 @@ describe("manager renderer", () => {
     const items = Array.from(container.querySelectorAll('[role="menuitem"]'));
     assert.deepEqual(
       items.map((item) => item.textContent),
-      ["Uninstall"],
+      ["Clear Discord cache", "Check Discord health", "Uninstall"],
       "the menu does not repeat the primary Repair",
     );
     assert.equal(container.querySelectorAll('[data-testid="repair-canary"]').length, 1);
@@ -829,11 +876,18 @@ describe("manager renderer", () => {
     const menu = container.querySelector('[role="menu"]');
     assert.ok(menu);
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
-    assert.deepEqual(items.map((i) => i.textContent), ["Repair", "Uninstall"]);
+    assert.deepEqual(items.map((i) => i.textContent), [
+      "Repair",
+      "Clear Discord cache",
+      "Check Discord health",
+      "Uninstall",
+    ]);
     assert.equal(focused(), items[0], "first item focused on open");
     await key(items[0] ?? null, "ArrowDown");
     assert.equal(focused(), items[1]);
-    await key(items[1] ?? null, "ArrowDown");
+    await key(items[1] ?? null, "End");
+    assert.equal(focused(), items[3]);
+    await key(items[3] ?? null, "ArrowDown");
     assert.equal(focused(), items[0], "wraps around");
     await key(items[0] ?? null, "Escape");
     assert.equal(container.querySelector('[role="menu"]'), null, "Escape closes");
@@ -1023,5 +1077,125 @@ describe("manager renderer", () => {
     for (const installation of fake.installations) {
       assert.match(installation.asarPath, /^\/fake\//);
     }
+  });
+});
+
+describe("Discord doctor", () => {
+  const mutations = ["install", "repair", "uninstall", "restartDiscord"];
+
+  test("Clear Discord cache asks first while Discord runs, then shows what was freed", async () => {
+    fake.running.add("canary");
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    const dialog = byTestId("confirm-dialog")?.textContent ?? "";
+    assert.match(dialog, /Clear the cache for Discord Canary\?/);
+    assert.match(dialog, /Calls and streams will disconnect\. You stay logged in\./);
+    assert.equal(callsOf("clearDiscordCache").length, 0, "nothing before confirm");
+    await click(byTestId("confirm-cancel"));
+    assert.equal(callsOf("clearDiscordCache").length, 0);
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    await click(byTestId("confirm-continue"));
+    const calls = callsOf("clearDiscordCache");
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0]?.args, { channels: ["canary"] });
+    assert.match(byTestId("notice")?.textContent ?? "", /Freed 42 MB of Discord cache\./);
+    for (const method of mutations) assert.equal(callsOf(method).length, 0, method);
+  });
+
+  test("a closed Discord clears without the restart warning", async () => {
+    fake.installed.add("stable");
+    await mount();
+    await click(byTestId("row-menu-stable"));
+    await click(byTestId("clear-cache-stable"));
+    assert.equal(byTestId("confirm-dialog"), null);
+    assert.equal(callsOf("clearDiscordCache").length, 1);
+    assert.match(text(), /Freed 42 MB of Discord cache\./);
+  });
+
+  test("the row shows progress while the cache is cleared", async () => {
+    let release!: () => void;
+    fake.clearGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.match(byTestId("install-card-canary")?.textContent ?? "", /Clearing Discord cache…/);
+    assert.equal(byTestId("row-menu-stable")?.hasAttribute("disabled"), true, "other rows wait");
+    release();
+    await settle();
+    assert.match(text(), /Freed 42 MB/);
+  });
+
+  test("partial clears and a Discord that didn't reopen are reported", async () => {
+    fake.cacheResult = {
+      freedBytes: 3 * 1024 * 1024,
+      cleared: ["Cache"],
+      failed: ["GPUCache"],
+      warning: "Some files were in use and were kept. Discord didn't reopen. Open it manually.",
+    };
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.match(
+      byTestId("notice")?.textContent ?? "",
+      /Freed 3 MB of Discord cache\. Some files were in use and were kept\. Discord didn't reopen\./,
+    );
+  });
+
+  test("a failed clear shows the error panel", async () => {
+    fake.failClearCache = "Discord did not close. Nothing was changed.";
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.ok(byTestId("error-panel"));
+    assert.match(text(), /Clearing the cache failed\./);
+    assert.equal(byTestId("notice"), null);
+  });
+
+  test("health check is a read-only report of one-line findings", async () => {
+    await mount();
+    const before = fake.calls.length;
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("health-canary"));
+    assert.ok(byTestId("health-dialog"));
+    assert.match(byTestId("health-dialog")?.textContent ?? "", /Discord Canary health/);
+    assert.equal(byTestId("health-disk")?.getAttribute("data-level"), "warn");
+    assert.match(byTestId("health-disk")?.textContent ?? "", /Only 1\.2 GB free on C:\.Free up some space/);
+    assert.match(byTestId("health-old-versions")?.textContent ?? "", /3 older Discord versions/);
+    assert.equal(
+      container.querySelectorAll('[data-testid="health-clear-cache"]').length,
+      1,
+      "only the cache finding offers an action",
+    );
+    const after = fake.calls.slice(before).map((call) => call.method);
+    assert.deepEqual(after, ["discordHealth"]);
+    await key(byTestId("health-dialog"), "Escape");
+    assert.equal(byTestId("health-dialog"), null, "Escape closes");
+  });
+
+  test("the report's Clear cache goes through the same confirmation", async () => {
+    fake.running.add("canary");
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("health-canary"));
+    await click(byTestId("health-clear-cache"));
+    assert.equal(byTestId("health-dialog"), null);
+    assert.ok(byTestId("confirm-dialog"), "Discord is open: warn first");
+    assert.equal(callsOf("clearDiscordCache").length, 0);
+    await click(byTestId("confirm-continue"));
+    assert.equal(callsOf("clearDiscordCache").length, 1);
+  });
+
+  test("a failed health check says so", async () => {
+    fake.failHealth = "PowerShell unavailable";
+    await mount();
+    await click(byTestId("row-menu-stable"));
+    await click(byTestId("health-stable"));
+    assert.match(byTestId("health-error")?.textContent ?? "", /Couldn't check Discord\. PowerShell unavailable/);
+    await click(byTestId("health-close"));
+    assert.equal(byTestId("health-dialog"), null);
   });
 });

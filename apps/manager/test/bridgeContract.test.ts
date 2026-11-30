@@ -154,6 +154,27 @@ describe("security boundary", () => {
       assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
   });
 
+  test("Discord doctor handlers are sender-checked, validated and locked", () => {
+    const bridge = codeOnly(read(path.join("main", "installerBridge.ts")));
+    for (const name of ["clearDiscordCache", "discordHealth"])
+      assert.match(
+        bridge,
+        new RegExp(`handle\\(MANAGER_IPC\\.${name},[^;]*singleChannel\\(raw\\)`),
+        `${name} takes exactly one validated channel`,
+      );
+    // Clearing the cache closes Discord through the lifecycle under the install lock.
+    assert.match(
+      bridge,
+      /handle\(MANAGER_IPC\.clearDiscordCache,[^;]*lifecycle,[^;]*withInstallLock\(/,
+    );
+    const doctor = codeOnly(read(path.join("main", "discordDoctor.ts")));
+    assert.match(doctor, /lifecycle\.runClosed\(/);
+    assert.match(doctor, /deps\.lock\(/);
+    const preload = codeOnly(read(path.join("preload", "index.ts")));
+    for (const name of ["clearDiscordCache", "discordHealth"])
+      assert.ok(preload.includes(`MANAGER_IPC.${name}, args)`), `preload missing ${name}`);
+  });
+
   test("shared and renderer code never import from main", () => {
     for (const dir of ["shared", "renderer"]) {
       for (const file of listFiles(path.join(SRC, dir)).filter((f) => /\.(ts|tsx)$/.test(f))) {

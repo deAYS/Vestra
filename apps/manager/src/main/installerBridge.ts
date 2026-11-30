@@ -1,9 +1,10 @@
 import * as path from "node:path";
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isManagerSender } from "./sender.js";
 import type { DiscordChannel } from "@vestra/injector";
-import { DiscordLifecycle } from "./discordLifecycle.js";
+import { DiscordLifecycle, windowsDiscordSystem } from "./discordLifecycle.js";
+import { clearDiscordCache, diagnose, freeSpace } from "./discordDoctor.js";
 import { MaintenanceController } from "./maintenance.js";
 import { runManagerOperation, type ManagerOperation } from "./operations.js";
 import { withInstallLock, type InstallerService } from "@vestra/installer";
@@ -110,6 +111,29 @@ export function registerManagerIpc(
   );
   handle(MANAGER_IPC.discordRunning, (_event, raw) =>
     lifecycle.isRunning(singleChannel(raw)[0]!),
+  );
+  // Discord doctor: cache clearing shares the install lock and Discord lifecycle.
+  handle(MANAGER_IPC.clearDiscordCache, (_event, raw) =>
+    clearDiscordCache(
+      {
+        appData: app.getPath("appData"),
+        lifecycle,
+        lock: (operation) => withInstallLock(service.context.homeDir, operation),
+      },
+      singleChannel(raw)[0]!,
+    ),
+  );
+  handle(MANAGER_IPC.discordHealth, (_event, raw) =>
+    diagnose(
+      {
+        appData: app.getPath("appData"),
+        discover: async (channel) =>
+          (await service.discover({ channels: [channel] }))[0],
+        processes: () => windowsDiscordSystem.processes(),
+        freeSpace,
+      },
+      singleChannel(raw)[0]!,
+    ),
   );
   handle(MANAGER_IPC.runStatus, async () =>
     readRunStatus(service.context.homeDir, await service.discover()),

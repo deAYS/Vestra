@@ -21,6 +21,8 @@ export const MANAGER_IPC = {
   runStatus: "vestra-manager:run-status",
   restartDiscord: "vestra-manager:restart-discord",
   discordRunning: "vestra-manager:discord-running",
+  clearDiscordCache: "vestra-manager:clear-discord-cache",
+  discordHealth: "vestra-manager:discord-health",
 } as const;
 
 export type ManagerWindowAction = "minimize" | "toggle-maximize" | "close";
