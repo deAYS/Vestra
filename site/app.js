@@ -104,7 +104,7 @@ function updateThemeActions(id) {
   document.getElementById("theme-open-hint").hidden = !entry;
   if (!entry) return;
   open.href = vestraLink(entry);
-  open.setAttribute("aria-label", `Open ${entry.name} in Vestra`);
+  open.textContent = `Open ${entry.name} in Vestra ↗`;
 }
 document.getElementById("theme-open").addEventListener("click", () => {
   const hint = document.getElementById("theme-open-hint");
