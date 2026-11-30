@@ -154,6 +154,11 @@ interface BootRun {
 
 type StartOutcome = { ok: true } | { ok: false; error: unknown };
 
+export interface PluginStartProblem {
+  readonly name: string;
+  readonly reason: "error" | "timeout";
+}
+
 export class PluginManager {
   private readonly plugins = new Map<string, MutablePluginState>();
   private readonly storage: EnabledStateStorage;
@@ -168,6 +173,9 @@ export class PluginManager {
   private stopRequested = false;
   /** Built-in definitions by name; other plugins may not take these names. */
   private readonly reserved = new Map<string, PluginDefinition>();
+  private safeMode = false;
+  private safeModeAllowed = new Set<string>();
+  private readonly problemListeners = new Set<(problem: PluginStartProblem) => void>();
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -178,6 +186,32 @@ export class PluginManager {
     for (const listener of this.listeners) {
       try { listener(); } catch (err) { this.logger.captureError(err, "PluginManager.listener"); }
     }
+  }
+
+  /** Called when a plugin throws on start or hits the start timeout. */
+  onStartProblem(listener: (problem: PluginStartProblem) => void): () => void {
+    this.problemListeners.add(listener);
+    return () => { this.problemListeners.delete(listener); };
+  }
+
+  private reportStartProblem(name: string, reason: PluginStartProblem["reason"]): void {
+    for (const listener of [...this.problemListeners]) {
+      try { listener({ name, reason }); } catch (err) { this.logger.captureError(err, "PluginManager.problemListener"); }
+    }
+  }
+
+  /**
+   * Safe mode keeps every saved enabled flag but starts no plugin code, except
+   * the names in `allowed`. Set it before startEnabled(); it lasts until reload.
+   */
+  setSafeMode(on: boolean, allowed: Iterable<string> = []): void {
+    this.safeMode = on;
+    this.safeModeAllowed = new Set(on ? allowed : []);
+    this.emit();
+  }
+
+  isSafeMode(): boolean {
+    return this.safeMode;
   }
 
   private enqueue<T>(name: string, operation: () => Promise<T>): Promise<T> {
@@ -259,6 +293,8 @@ export class PluginManager {
     state.enabled = true;
     this.persist();
     if (state.started) return true;
+    // The saved flag changes, but the plugin waits for a normal launch.
+    if (this.safeMode && !this.safeModeAllowed.has(name)) return true;
     if (state.definition.start === undefined) {
       state.started = true;
       return true;
@@ -292,6 +328,7 @@ export class PluginManager {
         state.enabled = false;
         this.persist();
         this.logger.captureError(err, `plugin "${name}" start`);
+        this.reportStartProblem(name, "error");
         return false;
       }
       // A start that already timed out failed: keep `enabled` so it retries next launch.
@@ -313,6 +350,7 @@ export class PluginManager {
           () => this.settleLateStart(name, state, pending, { ok: true }),
           (error: unknown) => this.settleLateStart(name, state, pending, { ok: false, error }),
         );
+        this.reportStartProblem(name, "timeout");
       }
       return false;
     }

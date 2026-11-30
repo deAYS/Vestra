@@ -19,6 +19,13 @@ import { Discord, type DiscordAPI } from "./discord/index.js";
 import { Native, NativeBridge } from "./api/native.js";
 import { Toasts, type ToastManager } from "./api/toasts.js";
 import {
+  SAFE_MODE_ALLOWED_PLUGINS,
+  reloadDiscord,
+  restartInSafeMode,
+  takeSafeModeRequest,
+} from "./safeMode.js";
+import { isBisectDone, resumeBisect, type BisectState } from "./pluginBisect.js";
+import {
   mountOverlay,
   overlayController,
   startOverlayShortcuts,
@@ -62,6 +69,7 @@ let stopPluginShortcuts: (() => void) | undefined;
 let updateTimer: ReturnType<typeof setInterval> | undefined;
 let lastUpdateNotice = "";
 let removeCloseFlush: (() => void) | undefined;
+let stopProblemOffer: (() => void) | undefined;
 /** Background plugin boot; stop() waits for it so nothing starts after stop. */
 let pluginBoot: Promise<void> | undefined;
 
@@ -76,6 +84,62 @@ async function waitForPluginBoot(): Promise<void> {
   const boot = pluginBoot;
   pluginBoot = undefined;
   await boot;
+}
+
+function openTroubleshoot(): void {
+  Settings.setPluginSetting("Vestra", "lastSettingsPage", "troubleshoot");
+  overlayController.open();
+}
+
+/** Offer safe mode once per launch, on the first plugin that fails or stalls on start. */
+function offerSafeModeOnProblem(): () => void {
+  let offered = false;
+  return pluginManager.onStartProblem(({ name, reason }) => {
+    if (offered || !started) return;
+    offered = true;
+    Toasts.show({
+      type: "warn",
+      title:
+        reason === "timeout"
+          ? `${name} is taking too long to start`
+          : `${name} failed to start and was turned off`,
+      message:
+        "If Discord misbehaves, restart in safe mode to run it without plugins.",
+      durationMs: 0,
+      action: {
+        label: "Restart in safe mode",
+        run: () => void restartInSafeMode(Settings),
+      },
+    });
+  });
+}
+
+function showLaunchNotice(safeMode: boolean, bisect: BisectState | undefined): void {
+  if (safeMode) {
+    Toasts.show({
+      title: "Safe mode",
+      message: "Plugins are paused for this session. Your theme and QuickCSS stay on.",
+      durationMs: 10000,
+      action: { label: "Leave safe mode", run: reloadDiscord },
+    });
+    return;
+  }
+  if (bisect !== undefined && bisect.reloaded && !isBisectDone(bisect)) {
+    Toasts.show({
+      title: `Finding the culprit, step ${bisect.step}`,
+      message: "Is the problem gone? Tell Vestra to continue.",
+      durationMs: 0,
+      action: { label: "Answer", run: openTroubleshoot },
+    });
+    return;
+  }
+  const enabled = pluginManager.list().filter((p) => p.enabled).length;
+  if (Settings.getPluginSetting("Vestra", "startupNotification") !== false)
+    Toasts.info(
+      `${VESTRA_BRANDING.name} is ready`,
+      `${enabled} plugin${enabled === 1 ? "" : "s"} enabled. Your workspace is ready.`,
+      5000,
+    );
 }
 
 /** Page close cannot await: write pending settings through the blocking channel. */
@@ -195,6 +259,16 @@ async function startRuntime(): Promise<void> {
     } catch (err: unknown) {
       Logger.captureError(err, "Vestra.start.Settings.load");
     }
+    // Both run before plugins start so this launch uses the right flags.
+    let safeMode = false;
+    let bisect: BisectState | undefined;
+    try {
+      safeMode = takeSafeModeRequest(Settings);
+      bisect = resumeBisect(Settings, !safeMode);
+    } catch (err: unknown) {
+      Logger.captureError(err, "Vestra.start.Troubleshoot");
+    }
+    pluginManager.setSafeMode(safeMode, SAFE_MODE_ALLOWED_PLUGINS);
     installCloseFlush();
     // Boot persisted plugins registered before start().
     for (const plugin of BUILTIN_PLUGINS) {
@@ -226,6 +300,8 @@ async function startRuntime(): Promise<void> {
     }
     exposeGlobal(runtime);
     started = true;
+    stopProblemOffer?.();
+    stopProblemOffer = offerSafeModeOnProblem();
     // start() resolves once the UI is up (the loader then closes the splash);
     // plugins keep booting in the background.
     bootPlugins();
@@ -237,18 +313,14 @@ async function startRuntime(): Promise<void> {
     void checkUpdateNotice();
     Logger.info("Vestra runtime started.");
     try {
-      const enabled = pluginManager.list().filter((p) => p.enabled).length;
-      if (Settings.getPluginSetting("Vestra", "startupNotification") !== false)
-        Toasts.info(
-          `${VESTRA_BRANDING.name} is ready`,
-          `${enabled} plugin${enabled === 1 ? "" : "s"} enabled. Your workspace is ready.`,
-          5000,
-        );
+      showLaunchNotice(safeMode, bisect);
     } catch (err: unknown) {
       Logger.captureError(err, "Vestra.start.Toast");
     }
   } catch (err: unknown) {
     Logger.captureError(err, "Vestra.start");
+    stopProblemOffer?.();
+    stopProblemOffer = undefined;
     pluginManager.abortBoot();
     await waitForPluginBoot();
     await pluginManager.shutdown();
@@ -276,6 +348,8 @@ async function stopRuntime(): Promise<void> {
   updateTimer = undefined;
   if (!started) return;
   try {
+    stopProblemOffer?.();
+    stopProblemOffer = undefined;
     stopPluginShortcuts?.();
     stopPluginShortcuts = undefined;
     Logger.info("Stopping Vestra runtime…");

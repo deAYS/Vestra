@@ -2,12 +2,19 @@ import { Logger, type ScopedLogger } from "./logger.js";
 
 export type ToastType = "info" | "success" | "warn" | "error";
 
+export interface ToastAction {
+  label: string;
+  run(): void;
+}
+
 export interface ToastOptions {
   title: string;
   message?: string | undefined;
   type?: ToastType | undefined;
   /** Auto-dismiss after this long. Default 4000. 0 disables (sticky). */
   durationMs?: number | undefined;
+  /** One button; clicking it runs the action and dismisses the toast. */
+  action?: ToastAction | undefined;
 }
 
 export interface Toast {
@@ -17,6 +24,7 @@ export interface Toast {
   readonly type: ToastType;
   readonly durationMs: number;
   readonly at: number;
+  readonly action?: ToastAction | undefined;
 }
 
 export type ToastListener = (toasts: readonly Toast[]) => void;
@@ -65,6 +73,17 @@ export class ToastManager {
         "Toasts.show() requires durationMs to be a non-negative integer.",
       );
     }
+    const action = options.action;
+    if (
+      action !== undefined &&
+      (typeof action.label !== "string" ||
+        action.label.trim() === "" ||
+        typeof action.run !== "function")
+    ) {
+      throw new TypeError(
+        "Toasts.show() requires an action with a label and a run function.",
+      );
+    }
     const toast: Toast = {
       id: this.nextId++,
       title: options.title,
@@ -72,6 +91,7 @@ export class ToastManager {
       type,
       durationMs,
       at: Date.now(),
+      ...(action ? { action: { label: action.label, run: action.run } } : {}),
     };
     this.toasts.unshift(toast);
     while (this.toasts.length > MAX_TOASTS) {
@@ -107,6 +127,18 @@ export class ToastManager {
 
   error(title: string, message?: string, durationMs?: number): number {
     return this.show({ title, message, type: "error", durationMs });
+  }
+
+  /** Dismiss a toast and run its action. Action errors are logged, never thrown. */
+  runAction(id: number): void {
+    const action = this.toasts.find((t) => t.id === id)?.action;
+    if (action === undefined) return;
+    this.dismiss(id);
+    try {
+      action.run();
+    } catch (err: unknown) {
+      this.logger.captureError(err, "Toasts.action");
+    }
   }
 
   /** Remove one toast. Missing ids are a no-op, never throw. */
