@@ -588,12 +588,7 @@ function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// ---------------------------------------------------------------------------
-// Stale-registry detection + metadata-only prune.
-// CORE RULE: pruning removes registry records only. It performs zero Discord
-// file writes — no ASAR restore/repack, no receipt/backup deletion, no
-// uninstall/repair calls. The only write is the atomic registry save.
-// ---------------------------------------------------------------------------
+// Prune removes registry records only; the atomic registry save is its only write.
 
 /** Stable reason codes for stale detection. */
 export type StaleReason = "installation-missing" | "superseded-version";

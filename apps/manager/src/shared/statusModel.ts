@@ -56,9 +56,7 @@ export function applyDeepResult(card: CardModel, deep: InstallStatus | undefined
   };
 }
 
-// ---------------------------------------------------------------------------
 // Row model: one truthful status line and at most one primary action.
-// ---------------------------------------------------------------------------
 
 export type RowState =
   | "not-installed"

@@ -567,10 +567,8 @@ export class PluginManager {
 }
 
 /**
- * Settings-backed storage adapter. Delegates enabled-state
- * persistence to the centralized Settings store so per-plugin `settings` and
- * `customCss` survive enabled toggles. Public `EnabledStateStorage` API is
- * unchanged; storage errors are isolated by the Settings store itself.
+ * Stores enabled flags in the Settings store so per-plugin `settings` and
+ * `customCss` survive toggles. The Settings store isolates storage errors.
  */
 export function createSettingsEnabledStateStorage(store?: SettingsStore): EnabledStateStorage {
   const target = store ?? Settings;

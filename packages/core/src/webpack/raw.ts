@@ -135,9 +135,7 @@ export function* enumerateModules(
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/* Module registration events                                               */
-/* ------------------------------------------------------------------------ */
+// Module registration events.
 
 type RegistrationListener = () => void;
 type PushFunction = (...items: unknown[]) => unknown;

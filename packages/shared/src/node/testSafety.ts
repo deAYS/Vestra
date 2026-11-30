@@ -34,16 +34,12 @@ export const DESTRUCTIVE_OPERATIONS = [
 
 export type DestructiveOperation = (typeof DESTRUCTIVE_OPERATIONS)[number];
 
-/**
- * Read-only operations that must never be blocked by the Discord-mutation
- * guard. Listed here for documentation; the enforcement mechanism is simply
- * that these code paths never call `assertDestructiveTestTargetAllowed()`.
- */
+/** Never guarded: these paths do not call assertDestructiveTestTargetAllowed(). */
 export const READ_ONLY_OPERATIONS = ["list", "status", "check", "registry-prune-dry-run"] as const;
 
 export type ReadOnlyOperation = (typeof READ_ONLY_OPERATIONS)[number];
 
-/** True for names in DESTRUCTIVE_OPERATIONS. Available for CLI/tooling use. */
+/** True for names in DESTRUCTIVE_OPERATIONS. */
 export function isDestructiveOperation(name: string): boolean {
   return (DESTRUCTIVE_OPERATIONS as readonly string[]).includes(name);
 }
