@@ -1,4 +1,4 @@
-Vestra v0.1.0-alpha.7 makes glass themes cheaper to draw and keeps one plugin or setting from breaking Vestra.
+Vestra v0.1.0-beta.1 is the first beta. It has the same features as v0.1.0-alpha.7, which made glass themes cheaper to draw and keeps one plugin or setting from breaking Vestra.
 
 ### Performance
 
@@ -27,4 +27,4 @@ Vestra v0.1.0-alpha.7 makes glass themes cheaper to draw and keeps one plugin or
 
 Download the Windows x64 Setup or Portable executable below. Open Manager once after upgrading, then choose Repair on each Discord that uses Vestra. Manager closes and reopens the selected Discord channel. Liquid Glass upgrades to 2.3.0 and keeps your customization.
 
-The Plugin SDK tarball remains at version 0.1.2. Windows builds are unsigned alpha releases. Download checksums are in SHA256SUMS.txt.
+The Plugin SDK tarball remains at version 0.1.2. Windows builds are unsigned beta releases. Download checksums are in SHA256SUMS.txt.

@@ -18,7 +18,7 @@ The Setup and Portable executables are created in `apps/manager/release`.
 The SDK tarball is separate. These commands do not publish a release or npm package.
 Current Windows builds are unsigned.
 
-The `Draft release` workflow runs for a version tag such as `v0.1.0-alpha.1` and
+The `Draft release` workflow runs for a version tag such as `v0.1.0-beta.1` and
 requires the tag to match the root package version. It builds, tests, packages and
 creates a **draft prerelease** containing the Windows executables, SDK tarball
 and SHA-256 checksums. Review the draft before making it public.

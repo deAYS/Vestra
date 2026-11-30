@@ -9,7 +9,7 @@ Discord, with a separate Manager for installation and repair. **Stable is the de
 
 ![Vestra settings](docs/images/overview-redesign.png)
 
-**Early alpha:** Windows builds are unsigned. Discord updates can require a repair
+**Beta:** Windows builds are unsigned. Discord updates can require a repair
 or compatibility change. A signed public plugin marketplace and npm publication
 are planned; they are not part of this release.
 
@@ -44,7 +44,7 @@ Setup and Portable are supported; Portable replaces its original executable
 and keeps a `.vestra-previous` backup. An interrupted handoff offers to finish
 the Discord update when the new Manager is opened again.
 
-Alpha builds receive newer prereleases as well as stable releases. Stable builds
+Prerelease builds receive newer prereleases as well as stable releases. Stable builds
 skip prereleases. Drafts, incomplete assets and packages without GitHub checksums
 are ignored. An offline or rate-limited check reports an error and can be retried.
 Automatic updating starts with a Manager that includes this feature; earlier
