@@ -1,8 +1,4 @@
-// Manager renderer tests (happy-dom + node:test, no Vitest/Jest/RTL).
-// Fixture-backed fake bridge only — never a real Discord install.
-// Covers: rows and their one-line status, shallow->deep transitions,
-// install/repair/restart/uninstall flows, overflow menu, confirmation,
-// inline progress, friendly errors, update card visibility, footer, refresh.
+// Manager renderer tests (happy-dom + node:test) over a fake bridge.
 
 import { afterEach, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,8 +45,14 @@ import type {
   StatusSummary,
 } from "../src/shared/types.js";
 import type { UpdateState } from "../src/shared/updates.js";
+import type { CacheClearResult, HealthReport } from "../src/shared/doctor.js";
 import type { RunState } from "@vestra/shared";
 import type { ChannelRecovery } from "../src/shared/recovery.js";
+import type {
+  ThemeLinkAction,
+  ThemeLinkState,
+  ThemeOffer,
+} from "../src/shared/themeLinks.js";
 
 function installEntry(
   channel: DiscordChannel,
@@ -261,6 +263,46 @@ class FakeApi {
     };
   }
 
+  cacheResult: Omit<CacheClearResult, "channel"> = {
+    freedBytes: 42 * 1024 * 1024,
+    cleared: ["Cache", "Code Cache", "GPUCache"],
+    failed: [],
+  };
+  failClearCache: string | null = null;
+  clearGate: Promise<void> | null = null;
+  async clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult> {
+    this.calls.push({ method: "clearDiscordCache", args });
+    if (this.clearGate !== null) await this.clearGate;
+    if (this.failClearCache !== null) throw new Error(this.failClearCache);
+    return { channel: args.channels[0] as DiscordChannel, ...this.cacheResult };
+  }
+
+  failHealth: string | null = null;
+  async discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport> {
+    this.calls.push({ method: "discordHealth", args });
+    if (this.failHealth !== null) throw new Error(this.failHealth);
+    return {
+      channel: args.channels[0] as DiscordChannel,
+      findings: [
+        { id: "running", level: "ok", text: "Discord is running." },
+        {
+          id: "disk",
+          level: "warn",
+          text: "Only 1.2 GB free on C:.",
+          hint: "Free up some space. Discord updates can fail on a full drive.",
+        },
+        { id: "old-versions", level: "info", text: "3 older Discord versions still on disk (900 MB)." },
+        {
+          id: "cache",
+          level: "info",
+          text: "Discord's cache uses 42 MB.",
+          hint: "Clearing it can fix slow loading or broken images.",
+          action: "clear-cache",
+        },
+      ],
+    };
+  }
+
   async maintenanceStatus(): Promise<MaintenanceStatus> {
     return this.maintenance;
   }
@@ -386,6 +428,40 @@ class FakeApi {
 
   isDevelopmentBuild(): boolean {
     return this.devMode;
+  }
+
+  themeLink: ThemeLinkState | null = null;
+  themeLinkListeners: Array<(state: ThemeLinkState | null) => void> = [];
+  async themeLinkState(): Promise<ThemeLinkState | null> {
+    return this.themeLink;
+  }
+  async respondThemeLink(
+    id: string,
+    action: ThemeLinkAction,
+  ): Promise<ThemeLinkState | null> {
+    this.calls.push({ method: "respondThemeLink", args: { id, action } });
+    if (this.themeLink?.id !== id) return this.themeLink;
+    if (action === "dismiss") this.themeLink = null;
+    else if (this.themeLink.phase === "confirm")
+      this.themeLink = {
+        phase: "installed",
+        id,
+        offer: this.themeLink.offer,
+        fileName: this.themeLink.offer.fileName,
+      };
+    return this.themeLink;
+  }
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void {
+    this.themeLinkListeners.push(listener);
+    return () => {
+      this.themeLinkListeners = this.themeLinkListeners.filter(
+        (entry) => entry !== listener,
+      );
+    };
+  }
+  pushThemeLink(state: ThemeLinkState | null): void {
+    this.themeLink = state;
+    for (const listener of this.themeLinkListeners) listener(state);
   }
 }
 
@@ -525,7 +601,13 @@ describe("manager renderer", () => {
     await mount();
     assert.equal(statusOf("canary"), "Not installed");
     assert.equal(byTestId("install-canary")?.textContent, "Install Vestra");
-    assert.equal(byTestId("row-menu-canary"), null, "nothing to repair or remove");
+    await click(byTestId("row-menu-canary"));
+    const items = Array.from(container.querySelectorAll('[role="menuitem"]'));
+    assert.deepEqual(
+      items.map((item) => item.textContent),
+      ["Clear Discord cache", "Check Discord health"],
+      "only the Discord tools: nothing to repair or remove",
+    );
   });
 
   test("7. shallow installed shows Checking…, never active", async () => {
@@ -605,7 +687,7 @@ describe("manager renderer", () => {
     const items = Array.from(container.querySelectorAll('[role="menuitem"]'));
     assert.deepEqual(
       items.map((item) => item.textContent),
-      ["Uninstall"],
+      ["Clear Discord cache", "Check Discord health", "Uninstall"],
       "the menu does not repeat the primary Repair",
     );
     assert.equal(container.querySelectorAll('[data-testid="repair-canary"]').length, 1);
@@ -833,11 +915,18 @@ describe("manager renderer", () => {
     const menu = container.querySelector('[role="menu"]');
     assert.ok(menu);
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
-    assert.deepEqual(items.map((i) => i.textContent), ["Repair", "Uninstall"]);
+    assert.deepEqual(items.map((i) => i.textContent), [
+      "Repair",
+      "Clear Discord cache",
+      "Check Discord health",
+      "Uninstall",
+    ]);
     assert.equal(focused(), items[0], "first item focused on open");
     await key(items[0] ?? null, "ArrowDown");
     assert.equal(focused(), items[1]);
-    await key(items[1] ?? null, "ArrowDown");
+    await key(items[1] ?? null, "End");
+    assert.equal(focused(), items[3]);
+    await key(items[3] ?? null, "ArrowDown");
     assert.equal(focused(), items[0], "wraps around");
     await key(items[0] ?? null, "Escape");
     assert.equal(container.querySelector('[role="menu"]'), null, "Escape closes");
@@ -1027,5 +1116,193 @@ describe("manager renderer", () => {
     for (const installation of fake.installations) {
       assert.match(installation.asarPath, /^\/fake\//);
     }
+  });
+});
+
+describe("Discord doctor", () => {
+  const mutations = ["install", "repair", "uninstall", "restartDiscord"];
+
+  test("Clear Discord cache asks first while Discord runs, then shows what was freed", async () => {
+    fake.running.add("canary");
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    const dialog = byTestId("confirm-dialog")?.textContent ?? "";
+    assert.match(dialog, /Clear the cache for Discord Canary\?/);
+    assert.match(dialog, /Calls and streams will disconnect\. You stay logged in\./);
+    assert.equal(callsOf("clearDiscordCache").length, 0, "nothing before confirm");
+    await click(byTestId("confirm-cancel"));
+    assert.equal(callsOf("clearDiscordCache").length, 0);
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    await click(byTestId("confirm-continue"));
+    const calls = callsOf("clearDiscordCache");
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0]?.args, { channels: ["canary"] });
+    assert.match(byTestId("notice")?.textContent ?? "", /Freed 42 MB of Discord cache\./);
+    for (const method of mutations) assert.equal(callsOf(method).length, 0, method);
+  });
+
+  test("a closed Discord clears without the restart warning", async () => {
+    fake.installed.add("stable");
+    await mount();
+    await click(byTestId("row-menu-stable"));
+    await click(byTestId("clear-cache-stable"));
+    assert.equal(byTestId("confirm-dialog"), null);
+    assert.equal(callsOf("clearDiscordCache").length, 1);
+    assert.match(text(), /Freed 42 MB of Discord cache\./);
+  });
+
+  test("the row shows progress while the cache is cleared", async () => {
+    let release!: () => void;
+    fake.clearGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.match(byTestId("install-card-canary")?.textContent ?? "", /Clearing Discord cache…/);
+    assert.equal(byTestId("row-menu-stable")?.hasAttribute("disabled"), true, "other rows wait");
+    release();
+    await settle();
+    assert.match(text(), /Freed 42 MB/);
+  });
+
+  test("partial clears and a Discord that didn't reopen are reported", async () => {
+    fake.cacheResult = {
+      freedBytes: 3 * 1024 * 1024,
+      cleared: ["Cache"],
+      failed: ["GPUCache"],
+      warning: "Some files were in use and were kept. Discord didn't reopen. Open it manually.",
+    };
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.match(
+      byTestId("notice")?.textContent ?? "",
+      /Freed 3 MB of Discord cache\. Some files were in use and were kept\. Discord didn't reopen\./,
+    );
+  });
+
+  test("a failed clear shows the error panel", async () => {
+    fake.failClearCache = "Discord did not close. Nothing was changed.";
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("clear-cache-canary"));
+    assert.ok(byTestId("error-panel"));
+    assert.match(text(), /Clearing the cache failed\./);
+    assert.equal(byTestId("notice"), null);
+  });
+
+  test("health check is a read-only report of one-line findings", async () => {
+    await mount();
+    const before = fake.calls.length;
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("health-canary"));
+    assert.ok(byTestId("health-dialog"));
+    assert.match(byTestId("health-dialog")?.textContent ?? "", /Discord Canary health/);
+    assert.equal(byTestId("health-disk")?.getAttribute("data-level"), "warn");
+    assert.match(byTestId("health-disk")?.textContent ?? "", /Only 1\.2 GB free on C:\.Free up some space/);
+    assert.match(byTestId("health-old-versions")?.textContent ?? "", /3 older Discord versions/);
+    assert.equal(
+      container.querySelectorAll('[data-testid="health-clear-cache"]').length,
+      1,
+      "only the cache finding offers an action",
+    );
+    const after = fake.calls.slice(before).map((call) => call.method);
+    assert.deepEqual(after, ["discordHealth"]);
+    await key(byTestId("health-dialog"), "Escape");
+    assert.equal(byTestId("health-dialog"), null, "Escape closes");
+  });
+
+  test("the report's Clear cache goes through the same confirmation", async () => {
+    fake.running.add("canary");
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("health-canary"));
+    await click(byTestId("health-clear-cache"));
+    assert.equal(byTestId("health-dialog"), null);
+    assert.ok(byTestId("confirm-dialog"), "Discord is open: warn first");
+    assert.equal(callsOf("clearDiscordCache").length, 0);
+    await click(byTestId("confirm-continue"));
+    assert.equal(callsOf("clearDiscordCache").length, 1);
+  });
+
+  test("a failed health check says so", async () => {
+    fake.failHealth = "PowerShell unavailable";
+    await mount();
+    await click(byTestId("row-menu-stable"));
+    await click(byTestId("health-stable"));
+    assert.match(byTestId("health-error")?.textContent ?? "", /Couldn't check Discord\. PowerShell unavailable/);
+    await click(byTestId("health-close"));
+    assert.equal(byTestId("health-dialog"), null);
+  });
+});
+
+describe("theme links", () => {
+  const offer: ThemeOffer = {
+    name: "Midnight",
+    author: "Vestra",
+    format: "css",
+    sourceHost: "deays.github.io",
+    sourceUrl: "https://deays.github.io/Vestra/themes/midnight.theme.css",
+    fileName: "midnight.theme.css",
+    bytes: 2048,
+    preview: "/** @name Midnight */\nbody{}",
+    previewTruncated: false,
+    remoteResources: 2,
+    droppedCustomization: false,
+  };
+
+  test("a pending link shows on startup with name, source and preview", async () => {
+    fake.themeLink = { phase: "confirm", id: "theme-link-1", offer };
+    await mount();
+    assert.equal(byTestId("theme-link-dialog")?.getAttribute("data-phase"), "confirm");
+    assert.match(byTestId("theme-link-title")?.textContent ?? "", /Install Midnight\?/);
+    assert.equal(byTestId("theme-link-host")?.textContent, "deays.github.io");
+    assert.match(byTestId("theme-link-preview")?.textContent ?? "", /@name Midnight/);
+    assert.match(byTestId("theme-link-remote")?.textContent ?? "", /2 resources/);
+    assert.equal(focused(), byTestId("theme-link-close"), "Cancel has focus first");
+  });
+
+  test("install answers by id only and shows the refresh hint", async () => {
+    fake.themeLink = { phase: "confirm", id: "theme-link-1", offer };
+    await mount();
+    await click(byTestId("theme-link-install"));
+    assert.deepEqual(callsOf("respondThemeLink").map((c) => c.args), [
+      { id: "theme-link-1", action: "install" },
+    ]);
+    assert.match(byTestId("theme-link-body")?.textContent ?? "", /Refresh files/);
+    await click(byTestId("theme-link-close"));
+    assert.equal(byTestId("theme-link-dialog"), null);
+  });
+
+  test("links arriving later, errors and Escape", async () => {
+    await mount();
+    assert.equal(byTestId("theme-link-dialog"), null);
+    await act(async () => {
+      fake.pushThemeLink({
+        phase: "error",
+        id: "theme-link-2",
+        message: "Theme links must use a secure https:// address.",
+      });
+    });
+    assert.match(byTestId("theme-link-body")?.textContent ?? "", /https:\/\//);
+    assert.equal(byTestId("theme-link-install"), null);
+    await key(byTestId("theme-link-dialog"), "Escape");
+    await settle();
+    assert.equal(byTestId("theme-link-dialog"), null);
+  });
+
+  test("an already installed theme offers no install button", async () => {
+    fake.themeLink = {
+      phase: "confirm",
+      id: "theme-link-3",
+      offer: { ...offer, existingFile: "midnight.theme.css", remoteResources: 0 },
+    };
+    await mount();
+    assert.match(byTestId("theme-link-title")?.textContent ?? "", /already installed/);
+    assert.equal(byTestId("theme-link-install"), null);
+    assert.equal(byTestId("theme-link-remote"), null);
   });
 });

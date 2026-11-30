@@ -1,4 +1,4 @@
-export const VESTRA_VERSION = "0.1.0-alpha.7";
+export const VESTRA_VERSION = "0.1.0-beta.2";
 export const VESTRA_API_VERSION = "1.0.0";
 export {
   VESTRA_MARK_PATH,
@@ -27,11 +27,7 @@ export const VESTRA_COLORS = {
 
 export const VESTRA_STORAGE_KEY = "vestra-settings";
 
-/**
- * Protocol constant shared by the renderer bridge (`@vestra/core`) and the
- * injector preload/main builders (`@vestra/injector`). Every native channel
- * the renderer may ever request — the single source of truth.
- */
+/** Every native channel the renderer may request; shared by core and the injector. */
 export const VESTRA_NATIVE_CHANNELS = [
   "settings:read",
   "settings:write",

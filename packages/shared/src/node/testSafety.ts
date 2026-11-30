@@ -14,10 +14,7 @@ export const LIVE_OVERRIDE_ENV = "VESTRA_ALLOW_LIVE_TESTS";
 /** Prominent warning emitted when the live override is used. Never silent. */
 export const LIVE_OVERRIDE_WARNING = "[Vestra] WARNING: live Discord test writes are enabled";
 
-/**
- * Destructive operations covered by the Discord-mutation guard (protection 1).
- * Registry-only metadata writes are NOT in this set (see protection 2).
- */
+/** Gated by the Discord-mutation guard. Registry-only writes use the home guard instead. */
 export const DESTRUCTIVE_OPERATIONS = [
   "install",
   "repair",
@@ -34,26 +31,17 @@ export const DESTRUCTIVE_OPERATIONS = [
 
 export type DestructiveOperation = (typeof DESTRUCTIVE_OPERATIONS)[number];
 
-/**
- * Read-only operations that must never be blocked by the Discord-mutation
- * guard. Listed here for documentation; the enforcement mechanism is simply
- * that these code paths never call `assertDestructiveTestTargetAllowed()`.
- */
+/** Never guarded: these paths do not call assertDestructiveTestTargetAllowed(). */
 export const READ_ONLY_OPERATIONS = ["list", "status", "check", "registry-prune-dry-run"] as const;
 
 export type ReadOnlyOperation = (typeof READ_ONLY_OPERATIONS)[number];
 
-/** True for names in DESTRUCTIVE_OPERATIONS. Available for CLI/tooling use. */
+/** True for names in DESTRUCTIVE_OPERATIONS. */
 export function isDestructiveOperation(name: string): boolean {
   return (DESTRUCTIVE_OPERATIONS as readonly string[]).includes(name);
 }
 
-/**
- * Minimal structural subset of the injector `DiscoveryOptions`.
- * Defined locally because shared cannot import from injector (dependency
- * direction: injector depends on shared). The injector options are
- * assignable to this shape.
- */
+/** Subset of the injector's `DiscoveryOptions`; shared cannot import the injector. */
 export interface DiscoveryLike {
   platform?: string | undefined;
   env?: Record<string, string | undefined> | undefined;
@@ -62,27 +50,20 @@ export interface DiscoveryLike {
 
 export interface SafetyOptions {
   /**
-   * Explicit test context. Authoritative: `true` enables the guards,
-   * `false` forces production behavior even when test env vars are set.
-   * When `undefined`, falls back to `VESTRA_TEST=1`.
+   * `true` enables the guards, `false` forces production even with test env vars.
+   * Unset falls back to `VESTRA_TEST=1`.
    */
   testMode?: boolean | undefined;
   /**
-   * Discovery whose env/platform ALSO define which Discord roots count as
-   * "real" for this call (same inputs as `listInstalls`). Defaults to the
-   * real `process.env` / `process.platform`. Tests simulate real installs
-   * by pointing this env at a fake LocalAppData; production passes nothing
-   * and gets the genuine roots.
+   * Env and platform that define the real Discord roots (defaults to the process).
+   * Tests point it at a fake LocalAppData.
    */
   discovery?: DiscoveryLike | undefined;
   /** Explicitly known fixture roots (allowed test targets / sandbox homes). */
   knownFixtureRoots?: string[] | undefined;
 }
 
-/**
- * Resolve test mode. Explicit context wins; env is only a fallback.
- * `NODE_ENV` and runner detection are deliberately NOT consulted.
- */
+/** Explicit context wins; `VESTRA_TEST` is the fallback. `NODE_ENV` is deliberately ignored. */
 export function isTestMode(explicit?: boolean): boolean {
   if (explicit === true) return true;
   if (explicit === false) return false;
@@ -101,10 +82,7 @@ export function emitLiveOverrideWarning(warn: (message: string) => void = consol
   warn(LIVE_OVERRIDE_WARNING);
 }
 
-/**
- * Normalize a path for comparison: resolve `..`/`.` segments, normalize
- * separators, and compare case-insensitively on Windows.
- */
+/** Resolve `.`/`..`, normalize separators, and compare case-insensitively on Windows. */
 export function normalizeForCompare(p: string, platform: string = process.platform): string {
   const isWin = platform === "win32";
   const resolved = isWin ? path.win32.resolve(p) : path.resolve(p);
@@ -130,10 +108,8 @@ function isUnderAny(target: string, roots: string[], platform: string): boolean 
 }
 
 /**
- * Known real Discord installation roots, computed SYNTACTICALLY (no
- * filesystem access — never reads real installs). Mirrors the channel
- * layout in `packages/injector/src/paths.ts` (Windows versioned roots at
- * minimum; macOS bundles and Linux locations included for completeness).
+ * Real Discord roots, computed from paths only (never reads them).
+ * Mirrors the layout in `packages/injector/src/paths.ts`.
  */
 export function getRealDiscordRoots(options?: {
   platform?: string | undefined;
@@ -158,10 +134,7 @@ export function getRealDiscordRoots(options?: {
   return roots.flatMap((r) => names.map((n) => path.join(r, n)));
 }
 
-/**
- * Real Vestra product homes, computed SYNTACTICALLY (no filesystem access).
- * Mirrors `resolveHome()` in `apps/installer/src/home.ts`.
- */
+/** Real Vestra homes from paths only; mirrors `resolveHome()` in apps/installer/src/home.ts. */
 export function getRealVestraHomes(options?: {
   platform?: string | undefined;
   env?: Record<string, string | undefined> | undefined;
@@ -183,10 +156,8 @@ export function getRealVestraHomes(options?: {
 }
 
 /**
- * Positive fixture identity: walk up from `startDir` (or its parent when it
- * is a file, e.g. an app.asar path) looking for `.vestra-test-install`.
- * Path spelling is NOT trusted — only the sentinel file. Reads only the
- * target's own directory chain (fixtures in tests, never real installs).
+ * Walk up from `startDir` (its parent for a file) for `.vestra-test-install`.
+ * Only the sentinel file counts, never the path spelling.
  */
 export function hasTestSentinel(startDir: string): boolean {
   let dir = path.resolve(startDir);
@@ -209,12 +180,8 @@ export function hasTestSentinel(startDir: string): boolean {
 }
 
 /**
- * Protection (1): gate a destructive write to a Discord installation.
- * No-op in production. In test mode, fails closed: throws unless the
- * target is a sentinel fixture, an explicitly known fixture root, or the
- * live override is enabled (warns). Real Discord roots always throw
- * without the override — including nested version paths, case-variant
- * spellings, and `..`-spelled paths (all normalized before comparison).
+ * Mutation guard. No-op in production; in test mode throws unless the target is a sentinel
+ * fixture, a known fixture root, or the live override is on. Paths are normalized first.
  */
 export function assertDestructiveTestTargetAllowed(
   targetPath: string,
@@ -247,11 +214,8 @@ export function assertDestructiveTestTargetAllowed(
 }
 
 /**
- * Protection (2): gate a write under the Vestra product home in test mode.
- * The home must be an explicit sandbox/test location (under `os.tmpdir()`
- * or inside `knownFixtureRoots`) and never the user's real home.
- * No-op in production. `dryRun` callers that write nothing should skip
- * calling this guard entirely.
+ * Home guard. No-op in production; in test mode the home must be under `os.tmpdir()`
+ * or a known fixture root. Dry runs that write nothing skip it.
  */
 export function assertTestHomeAllowed(homeDir: string, options?: SafetyOptions): void {
   if (!isTestMode(options?.testMode)) return;

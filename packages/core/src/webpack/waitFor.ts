@@ -10,11 +10,8 @@ export type RegistrationSubscribe = (listener: () => void) => () => void;
 const MAX_TIMER_MS = 2_147_483_647;
 
 /**
- * Resolve `search()` once it finds a module. Checks immediately, then each
- * time webpack registers modules (see `onModulesRegistered`), and a last time
- * at the deadline. Resolves undefined on timeout (with a warning) or abort.
- * `intervalMs` is validated for compatibility; waiters no longer poll on
- * their own.
+ * Resolve once `search()` finds a module: now, on each module registration, and at the
+ * deadline. Undefined on timeout (with a warning) or abort.
  */
 export async function waitForModule(
   search: ModuleSearch,

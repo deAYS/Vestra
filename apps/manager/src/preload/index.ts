@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { MANAGER_IPC } from "../shared/channels.js";
 import type { UpdateState } from "../shared/updates.js";
+import type { ThemeLinkAction, ThemeLinkState } from "../shared/themeLinks.js";
 import type {
   CheckSummary,
   DiscordInstallation,
@@ -10,6 +11,7 @@ import type {
   MaintenanceStatus,
   RunStatusMap,
 } from "../shared/types.js";
+import type { CacheClearResult, HealthReport } from "../shared/doctor.js";
 import type {
   DiscordChannel,
   ManagerWindowAction,
@@ -35,11 +37,16 @@ export interface VestraManagerApi {
   uninstall(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   restartDiscord(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   discordRunning(args: { channels: DiscordChannel[] }): Promise<boolean>;
+  clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult>;
+  discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport>;
   runStatus(): Promise<RunStatusMap>;
   onProgress(listener: (event: InstallerProgressEvent) => void): () => void;
   isDevelopmentBuild(): boolean;
   maintenanceStatus(): Promise<MaintenanceStatus>;
   setMaintenance(enabled: boolean): Promise<MaintenanceStatus>;
+  themeLinkState(): Promise<ThemeLinkState | null>;
+  respondThemeLink(id: string, action: ThemeLinkAction): Promise<ThemeLinkState | null>;
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void;
 }
 
 const api: VestraManagerApi = {
@@ -71,10 +78,23 @@ const api: VestraManagerApi = {
   uninstall: (args) => ipcRenderer.invoke(MANAGER_IPC.uninstall, args),
   restartDiscord: (args) => ipcRenderer.invoke(MANAGER_IPC.restartDiscord, args),
   discordRunning: (args) => ipcRenderer.invoke(MANAGER_IPC.discordRunning, args),
+  clearDiscordCache: (args) =>
+    ipcRenderer.invoke(MANAGER_IPC.clearDiscordCache, args),
+  discordHealth: (args) => ipcRenderer.invoke(MANAGER_IPC.discordHealth, args),
   runStatus: () => ipcRenderer.invoke(MANAGER_IPC.runStatus),
   maintenanceStatus: () => ipcRenderer.invoke(MANAGER_IPC.maintenanceStatus),
   setMaintenance: (enabled) =>
     ipcRenderer.invoke(MANAGER_IPC.maintenanceSet, enabled),
+  themeLinkState: () => ipcRenderer.invoke(MANAGER_IPC.themeLinkGet),
+  respondThemeLink: (id, action) =>
+    ipcRenderer.invoke(MANAGER_IPC.themeLinkRespond, String(id), String(action)),
+  onThemeLink: (listener) => {
+    const wrapped = (_event: unknown, state: ThemeLinkState | null): void =>
+      listener(state);
+    ipcRenderer.on(MANAGER_IPC.themeLinkState, wrapped);
+    return () =>
+      ipcRenderer.removeListener(MANAGER_IPC.themeLinkState, wrapped);
+  },
   onProgress: (listener) => {
     const wrapped = (_event: unknown, event: InstallerProgressEvent): void => {
       listener(event);

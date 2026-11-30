@@ -17,10 +17,7 @@ export interface CardModel {
   detail?: string | undefined;
 }
 
-/**
- * Initial card from a cheap status() entry.
- * vestraInstalled => installed-checking (deep verification pending).
- */
+/** Card from a shallow status; installed rows wait for the deep check. */
 export function cardFromShallow(status: InstallStatus): CardModel {
   return {
     channel: status.installation.channel,
@@ -56,9 +53,7 @@ export function applyDeepResult(card: CardModel, deep: InstallStatus | undefined
   };
 }
 
-// ---------------------------------------------------------------------------
 // Row model: one truthful status line and at most one primary action.
-// ---------------------------------------------------------------------------
 
 export type RowState =
   | "not-installed"
@@ -135,13 +130,8 @@ function aboutShownVersion(
 }
 
 /**
- * Files first (not-installed, checking, needs-repair, check-failed), then a
- * recovery waiting for Discord to exit, then what the last start reported.
- * Two exceptions for unpatched files of the shown version: recovery records
- * waiting-for-exit only when the running version's files are unpatched, which
- * status reports as not-installed, so that record is the truthful line; and a
- * recovery that gave up on that version says so, with Repair, rather than a
- * plain Not installed or Needs repair.
+ * Files first, then a recovery waiting for Discord to exit, then the last start.
+ * For unpatched files, a waiting or given-up recovery outranks not-installed.
  */
 export function rowModel(
   card: CardModel,

@@ -52,9 +52,7 @@ function isDirectory(p: string): boolean {
 }
 
 function isFile(p: string): boolean {
-  // Physical Discord `app.asar` probe: must use the unpatched filesystem.
-  // Under Electron's main process, patched `node:fs` misreports
-  // `statSync(.../app.asar).isFile() === false`.
+  // Use the unpatched fs: Electron's patched `statSync(app.asar).isFile()` returns false.
   try {
     return getRealFs().statSync(p).isFile();
   } catch {

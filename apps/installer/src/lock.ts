@@ -6,11 +6,7 @@ import * as path from "node:path";
 
 const held = new AsyncLocalStorage<Set<string>>();
 
-/**
- * Serialize archive transactions across processes. Re-entrant within one
- * async call chain so a caller holding the lock may invoke service methods
- * that take it again.
- */
+/** Serialize archive transactions across processes. Re-entrant within one async call chain. */
 export async function withInstallLock<T>(
   home: string,
   operation: () => Promise<T>,

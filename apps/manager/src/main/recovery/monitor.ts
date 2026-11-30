@@ -101,11 +101,7 @@ export function reasonCode(error: unknown): string {
   return toErrorCode(errorMessage(error));
 }
 
-/**
- * Turns a failed repair summary into an error the monitor can classify. The
- * installer reports `Inject failed for <path>: EBUSY: …`; the errno code is
- * kept and the path is dropped.
- */
+/** Keep the errno code from `Inject failed for <path>: EBUSY: …` and drop the path. */
 export function repairFailure(summary: OperationSummary): Error {
   const detail = summary.results.find((item) => !item.ok)?.detail ?? "";
   const code = /being used by another process/i.test(detail)
@@ -125,9 +121,8 @@ function isActive(config: MaintenanceConfig): boolean {
 }
 
 /**
- * Patch-ahead recovery: a new Discord version is patched while it is not
- * running, so it starts with Vestra. A running version is never touched; it is
- * patched once its processes are gone, or when the user clicks Restart Discord.
+ * Patch a new Discord version while it is not running. A running version is patched
+ * only after its processes exit, or when the user clicks Restart Discord.
  */
 export class RecoveryMonitor {
   private readonly lifecycle: Pick<DiscordLifecycle, "run">;

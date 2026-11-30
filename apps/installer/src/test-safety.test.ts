@@ -1,25 +1,4 @@
-// Test-safety tests for the centralized destructive-test guard.
-// Fixture/temp directories only — never touches real Discord installs.
-// All discovery roots are faked (fake LocalAppData, empty sandbox envs).
-// Run with: bun test apps/installer  (also runs under `node --test`)
-//
-// Covers the required matrix:
-//  1. sentinel fixture => allowed
-//  2. temp path without sentinel => denied (+ override off by default)
-//  3-5. simulated %LOCALAPPDATA% Discord/DiscordPTB/DiscordCanary => denied
-//  6. nested version path => denied
-//  7. direct low-level applyInject bypassing the CLI => denied
-//  8. read-only check => allowed
-//  9. read-only status => allowed (function + CLI)
-//  10. registry prune --dry-run => allowed, registry unchanged
-//  11. VESTRA_ALLOW_LIVE_TESTS=1 => permits + warns
-//  12. production/non-test context => normal installer behavior unchanged
-//  13. Windows path case differences => still denied
-//  14. `..` path spellings => still denied
-// Plus: explicit-first test-mode detection, env-fallback denial, Vestra
-// home protection (real home / arbitrary home denied, sandbox allowed),
-// and a CLI `check --repair` accident reproduction against default
-// discovery (the incident class that motivated this guard).
+// Destructive-test guard tests. Fixture and temp dirs only; discovery roots are faked.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

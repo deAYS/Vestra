@@ -5,11 +5,8 @@ export type SenderRejection =
   | "untrusted-url";
 
 /**
- * Returns null when the IPC event comes from the trusted top-level frame,
- * else the rejection reason. Pure and self-contained: it is embedded into the
- * generated main hook with `.toString()`, so it must not reference imports or
- * module scope. Frame identity is deliberately not compared: Electron may hand
- * out a different wrapper object for the same frame.
+ * Null for the trusted top-level frame, else the reason. Embedded via toString(), so no
+ * imports or module scope. Frames aren't compared by identity: Electron may rewrap them.
  */
 export function senderRejection(
   event: unknown,

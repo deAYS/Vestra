@@ -36,11 +36,7 @@ interface HarnessOptions {
   noPane?: boolean;
 }
 
-/**
- * A fake window (size, resize events, manual timers, optional idle callbacks),
- * a fake canvas that records its filter and draws, a fake image loader, a
- * fake getComputedStyle (transforms on demand) and a captured log.
- */
+/** Fake window, canvas, image loader and getComputedStyle, plus a captured log. */
 function harness(options: HarnessOptions = {}) {
   const hd = new Window();
   const doc = hd.document as unknown as Document;

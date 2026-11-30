@@ -74,9 +74,8 @@ export class StylesManager {
   }
 
   /**
-   * Inject css under `id`, creating or updating a single `<style>` element.
-   * Empty css removes the injection instead (keeps the DOM clean).
-   * Throws on invalid id/css; DOM failures are captured, never thrown.
+   * Create or update one `<style>` for `id`; empty css removes it.
+   * Throws on invalid id/css; DOM failures are captured.
    */
   inject(id: string, css: string): void {
     if (typeof id !== "string" || id.trim() === "") {

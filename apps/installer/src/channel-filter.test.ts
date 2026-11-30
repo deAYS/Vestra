@@ -1,6 +1,4 @@
-// Channel-filter regression tests for `vestra status` / `vestra check`.
-// Uses fixtures in temp directories only — never touches real Discord installs.
-// Run with: bun test apps/installer  (also runs under `node --test`)
+// Channel-filter tests for `vestra status` / `vestra check`. Temp fixtures only.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

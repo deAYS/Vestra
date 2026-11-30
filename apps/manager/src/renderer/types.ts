@@ -12,7 +12,9 @@ import type {
   MaintenanceStatus,
   RunStatusMap,
 } from "../shared/types.js";
+import type { CacheClearResult, HealthReport } from "../shared/doctor.js";
 import type { UpdateState } from "../shared/updates.js";
+import type { ThemeLinkAction, ThemeLinkState } from "../shared/themeLinks.js";
 
 export interface VestraManagerApi {
   updateState(): Promise<UpdateState>;
@@ -31,11 +33,16 @@ export interface VestraManagerApi {
   uninstall(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   restartDiscord(args: { channels: DiscordChannel[] }): Promise<OperationSummary>;
   discordRunning(args: { channels: DiscordChannel[] }): Promise<boolean>;
+  clearDiscordCache(args: { channels: DiscordChannel[] }): Promise<CacheClearResult>;
+  discordHealth(args: { channels: DiscordChannel[] }): Promise<HealthReport>;
   runStatus(): Promise<RunStatusMap>;
   onProgress(listener: (event: InstallerProgressEvent) => void): () => void;
   isDevelopmentBuild(): boolean;
   maintenanceStatus(): Promise<MaintenanceStatus>;
   setMaintenance(enabled: boolean): Promise<MaintenanceStatus>;
+  themeLinkState(): Promise<ThemeLinkState | null>;
+  respondThemeLink(id: string, action: ThemeLinkAction): Promise<ThemeLinkState | null>;
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void;
 }
 
 declare global {

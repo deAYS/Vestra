@@ -140,7 +140,7 @@ The fixture stubs its own clipboard so it does not replace the user's clipboard.
 This fixture is not a logged-in Discord session. Discord's DOM may change;
 FocusMode and chat utilities still need a visual check after restarting the user's
 real Stable client. No Discord account data was extracted and no live messages
-were sent during these tests. The release remains an alpha, not a guarantee of
+were sent during these tests. The release remains a beta, not a guarantee of
 compatibility with every third-party theme or plugin.
 
 ## Desktop persistence and update recovery

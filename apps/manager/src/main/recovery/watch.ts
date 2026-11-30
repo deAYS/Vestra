@@ -36,9 +36,8 @@ export interface WatchTarget {
 }
 
 /**
- * Non-recursive watchers on each tracked root and on each tracked target's
- * current `app-<v>\resources` only (older version folders are not watched).
- * Any watcher that cannot start or later fails is dropped; the sweep covers it.
+ * Non-recursive watchers on each tracked root and its current `app-<v>\resources`.
+ * A watcher that fails is dropped; the sweep covers it.
  */
 export function watchRoots(
   targets: WatchTarget[],

@@ -42,6 +42,17 @@ the product home. File reads are bounded, symlink entries are ignored, and impor
 use exclusive creation. Theme removal uses the system Trash. Local plugin builds
 execute in the Discord renderer; loading one is a trust decision by the user.
 
+Theme links (`vestra://theme/install?v=1&url=<https URL>[&sha256=<hex>]`) are
+untrusted input handled in the Manager main process (`apps/manager/src/main/themeLinks.ts`).
+Only `https:` sources on a host allowlist are fetched, every redirect hop is checked
+against the same rules, and downloads are capped (512 KB CSS, 3 MB packages) with a
+15 second timeout. The file is validated (UTF-8 text, not HTML, the theme package
+schema, the optional SHA-256) before the confirmation appears. The renderer only
+receives display data and answers by request id. Writes use exclusive creation in
+the themes folder below the product home. Unpackaged runs and `VESTRA_TEST=1` never
+register the `vestra:` protocol. To try a link in development, build with
+`bun run dev`, then run `bunx electron . "vestra://theme/install?url=…"` from `apps/manager`.
+
 The fixture does not establish compatibility with every future Discord build.
 After a compatibility change, check the real target channel separately. Keep a
 usable backup and record the version used for the visual check.

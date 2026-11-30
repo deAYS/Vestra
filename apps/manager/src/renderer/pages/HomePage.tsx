@@ -15,6 +15,8 @@ import { Header } from "../components/Header.js";
 import { RecoverySettings } from "../components/RecoverySettings.js";
 import { UpdateCard } from "../components/UpdateCard.js";
 import { useUpdates } from "../hooks/useUpdates.js";
+import { useHealthReport } from "../hooks/useHealthReport.js";
+import { HealthReportDialog } from "../components/HealthReportDialog.js";
 
 function cardFor(manager: ManagerState, channel: DiscordChannel, version: string | null): CardModel {
   const shallow = manager.shallow[channel];
@@ -42,6 +44,7 @@ export function HomePage({ manager }: { manager: ManagerState }): JSX.Element {
   const busy = manager.activeOp !== null;
   const updates = useUpdates();
   const update = updates.state;
+  const health = useHealthReport();
 
   return (
     <div className="vs-home">
@@ -85,6 +88,8 @@ export function HomePage({ manager }: { manager: ManagerState }): JSX.Element {
             onRetry={(c) => void manager.retry(c)}
             onRestart={(c) => void manager.restart(c)}
             onUninstall={manager.requestUninstall}
+            onClearCache={(c) => void manager.clearCache(c)}
+            onHealthCheck={(c) => void health.open(c)}
           />
         )}
       </section>
@@ -153,6 +158,14 @@ export function HomePage({ manager }: { manager: ManagerState }): JSX.Element {
           busy={busy}
           onCancel={manager.cancelConfirm}
           onConfirm={() => void manager.confirmNow()}
+        />
+      ) : null}
+
+      {health.channel !== null ? (
+        <HealthReportDialog
+          health={{ ...health, channel: health.channel }}
+          busy={busy}
+          onClearCache={(c) => void manager.clearCache(c)}
         />
       ) : null}
     </div>

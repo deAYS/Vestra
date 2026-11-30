@@ -1,11 +1,7 @@
 import { Logger, type ScopedLogger } from "../api/logger.js";
 import type { RequireSource, WebpackExports } from "./types.js";
 
-/**
- * Records AND functions: webpack requires are functions carrying `.c`, and
- * modules can export a bare function (e.g. a React component with
- * `displayName`). Both support prop reads for matching.
- */
+/** Functions count too: webpack requires and bare component exports carry props. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return (
     (typeof value === "object" || typeof value === "function") && value !== null
@@ -18,13 +14,8 @@ function looksLikeRequire(value: unknown): boolean {
 }
 
 /**
- * Locate Discord's webpack require. Strategies, in order:
- * 1. Already-captured require stashed on globalThis by a previous call.
- * 2. Any global function with a `.c` cache (Discord exposes one).
- * 3. Chunk arrays (`webpackChunk*`): hijack `push` briefly to capture the
- *    require from the next pushed chunk factory… without forcing a load we can
- *    only read what is already there, so this step just looks for a captured
- *    require on the array object itself.
+ * Find Discord's webpack require: the stashed copy, then any global with a `.c` cache,
+ * then a `webpackChunk*` array via an empty capture chunk that runs no app module.
  */
 export function getWebpackRequire(logger?: ScopedLogger): unknown {
   return locateRequire(logger, false);
@@ -141,10 +132,8 @@ export function* exportCandidates(exports: WebpackExports): Generator<WebpackExp
 }
 
 /**
- * Enumerate cached module exports. Yields `{ id, exports }`; skips entries
- * that throw on access. `includeDefault` also yields the module's other
- * candidates (`.default` and minified export keys, see `exportCandidates`)
- * as separate entries, so `find` returns the value that matched.
+ * Yield cached `{ id, exports }`, skipping entries that throw. `includeDefault` also yields
+ * `.default` and minified export keys (see `exportCandidates`), so `find` returns the match.
  */
 export function* enumerateModules(
   requireFn: unknown,
@@ -171,9 +160,7 @@ export function* enumerateModules(
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/* Module registration events                                               */
-/* ------------------------------------------------------------------------ */
+// Module registration events.
 
 type RegistrationListener = () => void;
 type PushFunction = (...items: unknown[]) => unknown;
@@ -196,9 +183,8 @@ const registration = {
 };
 
 /**
- * True for the empty require-capture chunk (`[["vestra-…"], {}, cb]`) pushed by
- * this or any other Vestra instance. It registers nothing, and treating it as
- * a registration would loop: a waiter's check can push it again.
+ * The empty require-capture chunk pushed by any Vestra instance. It registers nothing;
+ * counting it as a registration would loop.
  */
 function isCaptureChunk(items: readonly unknown[]): boolean {
   if (items.length !== 1) return false;
@@ -237,11 +223,7 @@ function emitRegistration(): void {
   }
 }
 
-/**
- * A chunk push registers module factories; webpack executes them into the
- * cache a few microtasks later (chunk promise callbacks), so listeners run on
- * the next macrotask, coalesced across pushes in the same task.
- */
+/** Webpack runs pushed factories a few microtasks later, so notify on the next macrotask. */
 function scheduleRegistration(): void {
   if (registration.listeners.size === 0) return;
   if (registration.pending !== undefined) return;
@@ -302,10 +284,8 @@ function uninstallChunkHooks(): void {
 }
 
 /**
- * Shared fallback: covers pages without a hookable chunk array and modules
- * executed after their chunk registered. Runs only while listeners exist and
- * only notifies when the module count changed, so an idle cache costs no
- * filter scans.
+ * Fallback check that notifies only when the module count changed.
+ * Runs only while listeners exist.
  */
 function pollRegistration(): void {
   installChunkHooks();
@@ -314,11 +294,8 @@ function pollRegistration(): void {
 }
 
 /**
- * Call `listener` after webpack registers new modules: wraps the chunk
- * arrays' `push` (always calling through and keeping its return value) and
- * falls back to one shared ≥ 250 ms check of the module count. Returns an
- * unsubscribe; the last unsubscribe restores the original `push` when no one
- * wrapped it since, and stops the shared check.
+ * Call `listener` after webpack registers modules, via wrapped chunk `push` plus a shared
+ * ≥ 250 ms count check. The last unsubscribe restores `push` if no one wrapped it since.
  */
 export function onModulesRegistered(listener: RegistrationListener): () => void {
   if (typeof listener !== "function") throw new Error("onModulesRegistered() requires a listener function.");
@@ -343,10 +320,7 @@ export function onModulesRegistered(listener: RegistrationListener): () => void 
   };
 }
 
-/**
- * Drop every listener, stop the shared check and restore the pushes we can
- * (tests, or a full bundle reload). Unsubscribes handed out earlier stay safe.
- */
+/** Drop all listeners and restore pushes (tests or a bundle reload). Old unsubscribes stay safe. */
 export function resetModuleRegistration(): void {
   registration.listeners.clear();
   if (registration.poll !== undefined) clearInterval(registration.poll);

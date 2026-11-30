@@ -35,10 +35,6 @@ export type {
   PruneResult,
 } from "./operations.js";
 
-// ---------------------------------------------------------------------------
-// Context & scoping
-// ---------------------------------------------------------------------------
-
 /** Service context. Shape-compatible with OperationContext (the engine). */
 export interface InstallerServiceContext {
   homeDir: string;
@@ -64,10 +60,6 @@ function toOperationContext(ctx: InstallerServiceContext): OperationContext {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Structured data types
-// ---------------------------------------------------------------------------
-
 export type InstallHealth =
   "healthy" | "not-installed" | "drifted" | "stale" | "error";
 
@@ -78,12 +70,7 @@ export interface DiscordInstallation {
   rootDir: string;
   appDir: string;
   asarPath: string;
-  /**
-   * Always true today. discover() means "currently active/current candidate
-   * installations" (highest app-* per channel root, per listInstalls).
-   * Historical version enumeration is out of scope; a future
-   * discoverVersions()/discoverHistorical() would cover it.
-   */
+  /** Always true: discover() returns only the newest app-* per channel root. */
   isActive: boolean;
 }
 
@@ -111,11 +98,7 @@ export type InstallerErrorCode =
   | "safety-refusal"
   | "unknown";
 
-/**
- * Map a human-readable engine detail string to a stable machine-readable
- * code. Additive only: the original detail string is always preserved.
- * Never exposes raw Error objects in the public contract.
- */
+/** Map an engine detail string to a stable code. The detail string is kept as is. */
 export function toErrorCode(detail: string | undefined): InstallerErrorCode {
   if (detail === undefined || detail === "") return "unknown";
   if (/Refusing (destructive test write|test registry write)/.test(detail))
@@ -160,10 +143,7 @@ export interface InstallStatus {
 }
 
 export interface StatusSummary {
-  /**
-   * Cheap/general state. A "healthy" status here means shallow-healthy
-   * (injected + registered) — NOT hash-verified. Only check() verifies bytes.
-   */
+  /** Shallow health (injected + registered), not hash-verified. Only check() verifies bytes. */
   statuses: InstallStatus[];
   /** Registry keys in-scope whose install was not discovered. */
   stale: string[];
@@ -188,9 +168,7 @@ export interface OperationSummary {
 
 export type PruneSummary = PruneResult;
 
-// ---------------------------------------------------------------------------
-// Progress foundation (optional, phased, no percentages)
-// ---------------------------------------------------------------------------
+// Progress events: optional, phased, no percentages.
 
 export type InstallerOperation =
   | "discover"
@@ -260,10 +238,6 @@ function emit(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Health mapping
-// ---------------------------------------------------------------------------
-
 function fromDeepReport(
   install: DiscordInstall,
   report: HealthReport,
@@ -311,10 +285,6 @@ function summarize(batch: BatchResult): OperationSummary {
   const results = batch.results.map(withCode);
   return { ok: results.length > 0 && results.every((r) => r.ok), results };
 }
-
-// ---------------------------------------------------------------------------
-// Service
-// ---------------------------------------------------------------------------
 
 export interface InstallerService {
   readonly context: InstallerServiceContext;

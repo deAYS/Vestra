@@ -12,7 +12,7 @@ import type { DiscordChannel } from "../shared/channels.js";
 import { systemTool } from "./systemTools.js";
 
 const execute = promisify(execFile);
-const imageNames = {
+export const imageNames = {
   stable: "Discord.exe",
   ptb: "DiscordPTB.exe",
   canary: "DiscordCanary.exe",
@@ -141,11 +141,7 @@ export interface LifecycleHooks {
   afterVerify?(): Promise<void>;
   /** The installation this run changed and verified, before Discord is reopened. */
   onVerified?(installation: DiscordInstallation): void;
-  /**
-   * Reopen Discord after a verified operation even when it was already closed
-   * (the user's Restart Discord). A failed operation still reopens only a
-   * Discord this run closed.
-   */
+  /** Reopen Discord after a verified operation even if it was already closed. */
   alwaysRelaunch?: boolean;
 }
 
@@ -297,6 +293,64 @@ export class DiscordLifecycle {
         : { ...result, warning: NOT_REOPENED };
     } catch (error) {
       // A failed operation still leaves the user with their original Discord.
+      if (stopped && target) {
+        stopped = false;
+        if (!(await this.reopened(channel, target))) throw withNotReopened(error);
+      }
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /**
+   * Closes this channel's Discord, runs `task` while it is closed, then reopens it if it was open.
+   * For Discord maintenance that never touches Vestra's files.
+   */
+  async runClosed<T>(
+    channel: DiscordChannel,
+    task: () => Promise<T>,
+  ): Promise<{ result: T; warning?: string }> {
+    if (this.busy)
+      throw new Error("Another Discord operation is already running.");
+    this.busy = true;
+    let stopped = false;
+    let target: DiscordInstallation | undefined;
+    const image = imageNames[channel].toLowerCase();
+    const clients = async (root: string): Promise<DiscordProcess[]> =>
+      (await this.system.processes()).filter(
+        (proc) =>
+          belongsToRoot(proc.executable, root) &&
+          path.win32.basename(proc.executable).toLowerCase() === image,
+      );
+    try {
+      target = (await this.service.discover({ channels: [channel] }))[0];
+      if (!target) throw new Error("Discord installation not found.");
+      for (let attempt = 0; await this.updaterBusy(target); attempt++) {
+        if (attempt >= 30)
+          throw new Error(
+            "Discord is updating. Wait for its updater to finish, then try again.",
+          );
+        await this.system.wait(2000);
+      }
+      const matching = await clients(target.rootDir);
+      stopped = matching.length > 0;
+      for (const proc of matching) await this.system.stop(proc);
+      for (let attempt = 0; (await clients(target.rootDir)).length > 0; attempt++) {
+        if (attempt >= 20)
+          throw new Error("Discord did not close. Nothing was changed.");
+        await this.system.wait(250);
+      }
+      if (await this.updaterBusy(target))
+        throw new Error(
+          "Discord started an update. Nothing was changed; try again when it finishes.",
+        );
+      const result = await task();
+      const reopen = stopped;
+      stopped = false;
+      if (!reopen || (await this.reopened(channel, target))) return { result };
+      return { result, warning: NOT_REOPENED };
+    } catch (error) {
       if (stopped && target) {
         stopped = false;
         if (!(await this.reopened(channel, target))) throw withNotReopened(error);

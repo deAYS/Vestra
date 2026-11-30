@@ -147,11 +147,7 @@ function isDate(object: object): boolean {
   }
 }
 
-/**
- * The prototype of a plain object: null, `Object.prototype`, or another
- * realm's `Object.prototype` (an iframe or `vm` context), recognised as a
- * root prototype whose own `constructor` is a function named `Object`.
- */
+/** Null or any realm's `Object.prototype` (iframe or `vm` context). */
 function isPlainPrototype(proto: unknown): boolean {
   if (proto === null || proto === Object.prototype) return true;
   if (typeof proto !== "object" || Object.getPrototypeOf(proto) !== null)
@@ -164,8 +160,8 @@ function isPlainPrototype(proto: unknown): boolean {
 }
 
 /**
- * Plugin values are stored as JSON; reject anything that would not round-trip.
- * Plain objects, arrays and dates from other realms are accepted too.
+ * Reject values that would not round-trip through JSON.
+ * Plain objects, arrays and dates from other realms are accepted.
  */
 function assertJsonData(value: unknown, ancestors: object[]): void {
   if (value === null || value === undefined) return;
@@ -262,10 +258,7 @@ interface LoadResult {
   migrated: boolean;
 }
 
-/**
- * Validate one saved appearance field by field: invalid values fall back to
- * their defaults. A value that is not an object at all is dropped.
- */
+/** Invalid fields fall back to defaults; a non-object is dropped. */
 function repairCustomization(raw: unknown): {
   customization: ThemeCustomization | undefined;
   invalid: string[];
@@ -366,9 +359,7 @@ function normalizeParsed(parsed: unknown, logger: ScopedLogger): LoadResult {
     }
   }
 
-  // --- customCss ---
-  // Current shape: `{ enabled: boolean, css: string }`.
-  // Legacy: bare `boolean` migrates to `{ enabled: bool, css: "" }`.
+  // customCss is `{ enabled, css }`; a legacy bare boolean migrates to `{ enabled, css: "" }`.
   let customCss: CustomCss = { enabled: false, css: "" };
   const rawCss = parsed["customCss"];
   if (rawCss === undefined) {
@@ -451,17 +442,9 @@ export class SettingsStore {
   private readonly memoryRaw: { raw: string | null } = { raw: null };
   private readonly timers: SettingsTimers;
   /**
-   * Native file writes are debounced and tracked by revision: `revision`
-   * counts changes, `confirmedRevision` is the newest one storage confirmed,
-   * `handedRevision` the newest one handed to storage (possibly in flight).
-   * Write results update the banner only when they belong to the newest
-   * write (`writeSeq`), so a late result never overrides a newer one.
-   *
-   * Retry policy: a failed write leaves the store dirty and is retried on
-   * the next change or `flush()`. There is no background retry. On page
-   * close the first listener sends a blocking flush of the current state;
-   * when that fails, the second close listener (`pagehide` after
-   * `beforeunload`) skips the same revision rather than blocking again.
+   * Writes are debounced and tracked by revision; only the newest result updates the banner.
+   * A failed write retries on the next change or flush(), never in the background.
+   * On page close, a failed blocking flush is not retried by the second close listener.
    */
   private revision = 0;
   private confirmedRevision = 0;
@@ -481,11 +464,7 @@ export class SettingsStore {
     this.timers = options?.timers ?? defaultTimers;
   }
 
-  /**
-   * Connect before plugin registration; desktop preferences live outside
-   * Discord storage. Concurrent callers share the in-flight connection, so a
-   * later caller never replaces storage that is already connecting.
-   */
+  /** Connect before plugins register. Concurrent callers share the in-flight connection. */
   async connectStorage(storage: SettingsFileStorage): Promise<boolean> {
     while (this.connecting) await this.connecting;
     if (this.nativeStorage) {
@@ -533,9 +512,8 @@ export class SettingsStore {
   }
 
   /**
-   * Write pending changes now and wait for them. Rejects when that write
-   * fails (the banner state is set too); resolves at once when nothing is
-   * pending, even if an older write failed.
+   * Write pending changes and wait. Rejects if that write fails;
+   * resolves at once when nothing is pending.
    */
   async flush(): Promise<void> {
     if (!this.nativeStorage || !this.isDirty()) return;
@@ -544,9 +522,8 @@ export class SettingsStore {
   }
 
   /**
-   * Blocking flush for page close (`beforeunload`/`pagehide`). Returns true when
-   * nothing is pending or the synchronous writer confirmed the write. A write
-   * still in flight does not count as saved, so the current snapshot is sent.
+   * Blocking flush for page close. A write still in flight does not count as saved,
+   * so the current snapshot is sent.
    */
   flushSync(): boolean {
     this.cancelTimers();
@@ -792,9 +769,8 @@ export class SettingsStore {
   }
 
   /**
-   * Record a change. Desktop files are written once per burst (300 ms quiet,
-   * 2 s max wait) and serialised only at write time; browser and memory
-   * storage stay synchronous because `load()` reads them straight back.
+   * Desktop files are written once per burst (300 ms quiet, 2 s max wait).
+   * Browser and memory storage stay synchronous because load() reads them back.
    */
   private persist(): void {
     if (this.nativeStorage) {
