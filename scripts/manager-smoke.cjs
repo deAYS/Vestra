@@ -52,6 +52,7 @@ for (const [name, result] of Object.entries({
   },
   // A closed fixture Discord: Repair runs without the restart warning.
   "discord-running": false,
+  "theme-link-get": null,
 }))
   ipcMain.handle("vestra-manager:" + name, () => result);
 

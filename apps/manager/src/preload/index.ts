@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { MANAGER_IPC } from "../shared/channels.js";
 import type { UpdateState } from "../shared/updates.js";
+import type { ThemeLinkAction, ThemeLinkState } from "../shared/themeLinks.js";
 import type {
   CheckSummary,
   DiscordInstallation,
@@ -40,6 +41,9 @@ export interface VestraManagerApi {
   isDevelopmentBuild(): boolean;
   maintenanceStatus(): Promise<MaintenanceStatus>;
   setMaintenance(enabled: boolean): Promise<MaintenanceStatus>;
+  themeLinkState(): Promise<ThemeLinkState | null>;
+  respondThemeLink(id: string, action: ThemeLinkAction): Promise<ThemeLinkState | null>;
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void;
 }
 
 const api: VestraManagerApi = {
@@ -75,6 +79,16 @@ const api: VestraManagerApi = {
   maintenanceStatus: () => ipcRenderer.invoke(MANAGER_IPC.maintenanceStatus),
   setMaintenance: (enabled) =>
     ipcRenderer.invoke(MANAGER_IPC.maintenanceSet, enabled),
+  themeLinkState: () => ipcRenderer.invoke(MANAGER_IPC.themeLinkGet),
+  respondThemeLink: (id, action) =>
+    ipcRenderer.invoke(MANAGER_IPC.themeLinkRespond, String(id), String(action)),
+  onThemeLink: (listener) => {
+    const wrapped = (_event: unknown, state: ThemeLinkState | null): void =>
+      listener(state);
+    ipcRenderer.on(MANAGER_IPC.themeLinkState, wrapped);
+    return () =>
+      ipcRenderer.removeListener(MANAGER_IPC.themeLinkState, wrapped);
+  },
   onProgress: (listener) => {
     const wrapped = (_event: unknown, event: InstallerProgressEvent): void => {
       listener(event);

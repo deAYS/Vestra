@@ -13,6 +13,7 @@ import type {
   RunStatusMap,
 } from "../shared/types.js";
 import type { UpdateState } from "../shared/updates.js";
+import type { ThemeLinkAction, ThemeLinkState } from "../shared/themeLinks.js";
 
 export interface VestraManagerApi {
   updateState(): Promise<UpdateState>;
@@ -36,6 +37,9 @@ export interface VestraManagerApi {
   isDevelopmentBuild(): boolean;
   maintenanceStatus(): Promise<MaintenanceStatus>;
   setMaintenance(enabled: boolean): Promise<MaintenanceStatus>;
+  themeLinkState(): Promise<ThemeLinkState | null>;
+  respondThemeLink(id: string, action: ThemeLinkAction): Promise<ThemeLinkState | null>;
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void;
 }
 
 declare global {

@@ -47,6 +47,11 @@ import type {
 import type { UpdateState } from "../src/shared/updates.js";
 import type { RunState } from "@vestra/shared";
 import type { ChannelRecovery } from "../src/shared/recovery.js";
+import type {
+  ThemeLinkAction,
+  ThemeLinkState,
+  ThemeOffer,
+} from "../src/shared/themeLinks.js";
 
 function installEntry(
   channel: DiscordChannel,
@@ -382,6 +387,40 @@ class FakeApi {
 
   isDevelopmentBuild(): boolean {
     return this.devMode;
+  }
+
+  themeLink: ThemeLinkState | null = null;
+  themeLinkListeners: Array<(state: ThemeLinkState | null) => void> = [];
+  async themeLinkState(): Promise<ThemeLinkState | null> {
+    return this.themeLink;
+  }
+  async respondThemeLink(
+    id: string,
+    action: ThemeLinkAction,
+  ): Promise<ThemeLinkState | null> {
+    this.calls.push({ method: "respondThemeLink", args: { id, action } });
+    if (this.themeLink?.id !== id) return this.themeLink;
+    if (action === "dismiss") this.themeLink = null;
+    else if (this.themeLink.phase === "confirm")
+      this.themeLink = {
+        phase: "installed",
+        id,
+        offer: this.themeLink.offer,
+        fileName: this.themeLink.offer.fileName,
+      };
+    return this.themeLink;
+  }
+  onThemeLink(listener: (state: ThemeLinkState | null) => void): () => void {
+    this.themeLinkListeners.push(listener);
+    return () => {
+      this.themeLinkListeners = this.themeLinkListeners.filter(
+        (entry) => entry !== listener,
+      );
+    };
+  }
+  pushThemeLink(state: ThemeLinkState | null): void {
+    this.themeLink = state;
+    for (const listener of this.themeLinkListeners) listener(state);
   }
 }
 
@@ -1023,5 +1062,73 @@ describe("manager renderer", () => {
     for (const installation of fake.installations) {
       assert.match(installation.asarPath, /^\/fake\//);
     }
+  });
+});
+
+describe("theme links", () => {
+  const offer: ThemeOffer = {
+    name: "Midnight",
+    author: "Vestra",
+    format: "css",
+    sourceHost: "deays.github.io",
+    sourceUrl: "https://deays.github.io/Vestra/themes/midnight.theme.css",
+    fileName: "midnight.theme.css",
+    bytes: 2048,
+    preview: "/** @name Midnight */\nbody{}",
+    previewTruncated: false,
+    remoteResources: 2,
+    droppedCustomization: false,
+  };
+
+  test("a pending link shows on startup with name, source and preview", async () => {
+    fake.themeLink = { phase: "confirm", id: "theme-link-1", offer };
+    await mount();
+    assert.equal(byTestId("theme-link-dialog")?.getAttribute("data-phase"), "confirm");
+    assert.match(byTestId("theme-link-title")?.textContent ?? "", /Install Midnight\?/);
+    assert.equal(byTestId("theme-link-host")?.textContent, "deays.github.io");
+    assert.match(byTestId("theme-link-preview")?.textContent ?? "", /@name Midnight/);
+    assert.match(byTestId("theme-link-remote")?.textContent ?? "", /2 resources/);
+    assert.equal(focused(), byTestId("theme-link-close"), "Cancel has focus first");
+  });
+
+  test("install answers by id only and shows the refresh hint", async () => {
+    fake.themeLink = { phase: "confirm", id: "theme-link-1", offer };
+    await mount();
+    await click(byTestId("theme-link-install"));
+    assert.deepEqual(callsOf("respondThemeLink").map((c) => c.args), [
+      { id: "theme-link-1", action: "install" },
+    ]);
+    assert.match(byTestId("theme-link-body")?.textContent ?? "", /Refresh files/);
+    await click(byTestId("theme-link-close"));
+    assert.equal(byTestId("theme-link-dialog"), null);
+  });
+
+  test("links arriving later, errors and Escape", async () => {
+    await mount();
+    assert.equal(byTestId("theme-link-dialog"), null);
+    await act(async () => {
+      fake.pushThemeLink({
+        phase: "error",
+        id: "theme-link-2",
+        message: "Theme links must use a secure https:// address.",
+      });
+    });
+    assert.match(byTestId("theme-link-body")?.textContent ?? "", /https:\/\//);
+    assert.equal(byTestId("theme-link-install"), null);
+    await key(byTestId("theme-link-dialog"), "Escape");
+    await settle();
+    assert.equal(byTestId("theme-link-dialog"), null);
+  });
+
+  test("an already installed theme offers no install button", async () => {
+    fake.themeLink = {
+      phase: "confirm",
+      id: "theme-link-3",
+      offer: { ...offer, existingFile: "midnight.theme.css", remoteResources: 0 },
+    };
+    await mount();
+    assert.match(byTestId("theme-link-title")?.textContent ?? "", /already installed/);
+    assert.equal(byTestId("theme-link-install"), null);
+    assert.equal(byTestId("theme-link-remote"), null);
   });
 });

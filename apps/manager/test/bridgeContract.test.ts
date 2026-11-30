@@ -154,6 +154,23 @@ describe("security boundary", () => {
       assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
   });
 
+  test("theme link IPC is sender-checked and only answers by id", () => {
+    const ipc = codeOnly(read(path.join("main", "themeLinkIpc.ts")));
+    const handlers = ipc.match(/ipcMain\.handle\(/g) ?? [];
+    const checks = ipc.match(/if \(!isManagerSender\(event, rendererUrl\)\)/g) ?? [];
+    assert.equal(handlers.length, 2);
+    assert.equal(checks.length, handlers.length, "every theme link handler checks its sender");
+    assert.match(ipc, /handle\(\s*MANAGER_IPC\.themeLinkRespond,\s*\(event, id: unknown, action: unknown\)/);
+    // Registration only for packaged Windows builds, never from tests or dev runs.
+    assert.match(ipc, /!app\.isPackaged \|\|\s*process\.platform !== "win32" \|\|\s*process\.env\["VESTRA_TEST"\] === "1"/);
+    assert.match(ipc, /PORTABLE_EXECUTABLE_FILE/);
+    const preload = codeOnly(read(path.join("preload", "index.ts")));
+    for (const name of ["themeLinkGet", "themeLinkRespond", "themeLinkState"])
+      assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
+    const shared = codeOnly(read(path.join("shared", "themeLinks.ts")));
+    assert.ok(!/path|dir/i.test(shared.replace(/existingFile|fileName/g, "")), "no paths reach the renderer");
+  });
+
   test("shared and renderer code never import from main", () => {
     for (const dir of ["shared", "renderer"]) {
       for (const file of listFiles(path.join(SRC, dir)).filter((f) => /\.(ts|tsx)$/.test(f))) {
