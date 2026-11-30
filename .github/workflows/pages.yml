@@ -11,6 +11,8 @@ on:
       - packages/shared/src/brand.ts
       - assets/vestra-logo/**
       - docs/images/overview-redesign.png
+      - docs/images/themes.png
+      - docs/images/css-editor.png
       - package.json
       - bun.lock
       - .github/workflows/pages.yml

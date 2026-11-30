@@ -14,10 +14,15 @@ await fs.copyFile(
   path.join(root, "assets/vestra-logo/logo-icon.svg"),
   path.join(out, "assets/mark.svg"),
 );
-await fs.copyFile(
-  path.join(root, "docs/images/overview-redesign.png"),
-  path.join(out, "assets/settings.png"),
-);
+for (const [source, target] of [
+  ["overview-redesign.png", "settings.png"],
+  ["themes.png", "themes.png"],
+  ["css-editor.png", "css-editor.png"],
+])
+  await fs.copyFile(
+    path.join(root, "docs/images", source),
+    path.join(out, "assets", target),
+  );
 await fs.writeFile(path.join(out, ".nojekyll"), "");
 await build({
   absWorkingDir: root,
