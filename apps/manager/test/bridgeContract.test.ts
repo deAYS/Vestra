@@ -164,6 +164,12 @@ describe("security boundary", () => {
     // Registration only for packaged Windows builds, never from tests or dev runs.
     assert.match(ipc, /!app\.isPackaged \|\|\s*process\.platform !== "win32" \|\|\s*process\.env\["VESTRA_TEST"\] === "1"/);
     assert.match(ipc, /PORTABLE_EXECUTABLE_FILE/);
+    const nsis = fs.readFileSync(path.join(ROOT, "build", "installer.nsh"), "utf8");
+    assert.match(
+      nsis,
+      /\$\{ifNot\} \$\{isUpdated\}\s+DeleteRegKey HKCU "Software\\Classes\\vestra"\s+\$\{endIf\}/,
+      "a real uninstall removes the link registration; updates keep it",
+    );
     const preload = codeOnly(read(path.join("preload", "index.ts")));
     for (const name of ["themeLinkGet", "themeLinkRespond", "themeLinkState"])
       assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
