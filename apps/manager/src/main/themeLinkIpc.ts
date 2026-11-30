@@ -6,7 +6,10 @@ import { isManagerSender } from "./sender.js";
 import { ThemeLinkController } from "./themeLinkController.js";
 import { THEME_LINK_SCHEME } from "./themeLinks.js";
 
-export function setupThemeLinks(homeDir: string): ThemeLinkController {
+export function setupThemeLinks(
+  homeDir: string,
+  options: { fetch?: typeof fetch } = {},
+): ThemeLinkController {
   const rendererUrl = pathToFileURL(
     path.join(
       path.dirname(fileURLToPath(import.meta.url)),
@@ -17,6 +20,7 @@ export function setupThemeLinks(homeDir: string): ThemeLinkController {
   ).href;
   const controller = new ThemeLinkController({
     themesDir: path.join(homeDir, "themes"),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
     publish: (state) => {
       for (const win of BrowserWindow.getAllWindows())
         if (!win.webContents.isDestroyed())
