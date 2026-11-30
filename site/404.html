@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#111015" />
+    <meta name="theme-color" content="#0c0b10" />
     <meta name="robots" content="noindex" />
     <title>Page not found · Vestra</title>
     <style>
@@ -14,43 +14,77 @@
           Arial, sans-serif;
         line-height: 1.6;
       }
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         min-height: 100vh;
         display: grid;
         place-content: center;
         padding: 1.5rem;
-        background: #111015;
-        color: #eeeaf4;
+        background:
+          radial-gradient(
+            ellipse 60rem 36rem at 50% 70%,
+            rgb(197 186 248 / 0.22),
+            rgb(197 186 248 / 0.06) 50%,
+            transparent 75%
+          ),
+          #0c0b10;
+        color: #f3f0f8;
         font-size: 1.0625rem;
       }
       main {
         max-width: 30rem;
+        padding: 2.5rem;
+        border: 1px solid #ffffff1f;
+        border-radius: 20px;
+        background:
+          linear-gradient(155deg, #ffffff14, #ffffff05 45%, #ffffff0a),
+          #17151ed9;
+        box-shadow:
+          inset 0 1px 0 #ffffff24,
+          0 30px 60px -32px #000000e6;
+      }
+      svg {
+        filter: drop-shadow(0 0 22px rgb(197 186 248 / 0.6));
       }
       h1 {
-        margin: 1.5rem 0 0.5rem;
-        font-size: 2rem;
-        line-height: 1.2;
+        margin: 1.25rem 0 0.5rem;
+        font-family:
+          "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system,
+          Roboto, sans-serif;
+        font-size: clamp(2.25rem, 8vw, 3rem);
+        line-height: 1.05;
+        letter-spacing: -0.035em;
       }
       p {
-        margin: 0 0 1.5rem;
-        color: #aaa2b5;
+        margin: 0 0 1.75rem;
+        color: #b7afc3;
       }
       a {
-        color: #c5baf8;
-        text-decoration-thickness: 1px;
-        text-underline-offset: 0.2em;
+        display: inline-flex;
+        align-items: center;
+        min-height: 3rem;
+        padding: 0 1.5rem;
+        border-radius: 999px;
+        background: #c5baf8;
+        color: #15121b;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:hover {
+        background: #ddd5fc;
       }
       a:focus-visible {
         outline: 2px solid #c5baf8;
         outline-offset: 3px;
-        border-radius: 4px;
       }
     </style>
   </head>
   <body>
     <main>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path d="M8.5 14.2C10.2 12.5 12.4 12.8 14.5 14.5L27.1 24.1C30 26.3 34 26.3 36.9 24.1L49.5 14.5C51.6 12.8 53.8 12.5 55.5 14.2C56.8 15.5 57 17.2 56.7 19.5L54.5 34.2C53.9 38.3 52.3 40.9 48.6 43.7L36.3 53.1C33.7 55.1 30.3 55.1 27.7 53.1L15.4 43.7C11.7 40.9 10.1 38.3 9.5 34.2L7.3 19.5C7 17.2 7.2 15.5 8.5 14.2ZM17.2 28.2C16.1 27.8 15.4 28.5 15.8 29.6L17.3 33.6C17.6 34.4 18.2 35 19 35.3L25 37.5C26.2 37.9 27.1 36.5 26.3 35.5L22.2 30.7C21.8 30.2 21.4 30 20.8 29.7L17.2 28.2ZM46.8 28.2L43.2 29.7C42.6 30 42.2 30.2 41.8 30.7L37.7 35.5C36.9 36.5 37.8 37.9 39 37.5L45 35.3C45.8 35 46.4 34.4 46.7 33.6L48.2 29.6C48.6 28.5 47.9 27.8 46.8 28.2Z" fill="#C5BAF8" fill-rule="evenodd"/></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true"><path d="M8.5 14.2C10.2 12.5 12.4 12.8 14.5 14.5L27.1 24.1C30 26.3 34 26.3 36.9 24.1L49.5 14.5C51.6 12.8 53.8 12.5 55.5 14.2C56.8 15.5 57 17.2 56.7 19.5L54.5 34.2C53.9 38.3 52.3 40.9 48.6 43.7L36.3 53.1C33.7 55.1 30.3 55.1 27.7 53.1L15.4 43.7C11.7 40.9 10.1 38.3 9.5 34.2L7.3 19.5C7 17.2 7.2 15.5 8.5 14.2ZM17.2 28.2C16.1 27.8 15.4 28.5 15.8 29.6L17.3 33.6C17.6 34.4 18.2 35 19 35.3L25 37.5C26.2 37.9 27.1 36.5 26.3 35.5L22.2 30.7C21.8 30.2 21.4 30 20.8 29.7L17.2 28.2ZM46.8 28.2L43.2 29.7C42.6 30 42.2 30.2 41.8 30.7L37.7 35.5C36.9 36.5 37.8 37.9 39 37.5L45 35.3C45.8 35 46.4 34.4 46.7 33.6L48.2 29.6C48.6 28.5 47.9 27.8 46.8 28.2Z" fill="#C5BAF8" fill-rule="evenodd"/></svg>
       <h1>Page not found</h1>
       <p>There is no page at this address.</p>
       <a href="https://deays.github.io/Vestra/">Go to the Vestra home page</a>
