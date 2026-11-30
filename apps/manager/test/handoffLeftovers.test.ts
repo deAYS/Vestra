@@ -174,3 +174,46 @@ test("a failing keep-installed step does not fail the update resume", async () =
     await fs.rm(home, { recursive: true, force: true });
   }
 });
+
+test("a status file that cannot be replaced does not fail the update check", async () => {
+  const { home, updates } = await setup();
+  try {
+    // Stand-in for a locked or denied destination: a rename onto a directory fails.
+    await fs.mkdir(path.join(home, "update-status.json"));
+    // The file only mirrors the state for Discord's About page.
+    const state = await updates.check();
+    assert.equal(state.phase, "idle");
+    assert.equal(updates.snapshot().phase, "idle");
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the same failure does not reject finish(), which would stop the Manager from opening", async () => {
+  const { home, updates } = await setup({
+    token: "t",
+    version: "1.0.0",
+    created: Date.now(),
+    channels: [],
+  });
+  try {
+    await fs.mkdir(path.join(home, "update-status.json"));
+    await updates.finish();
+    assert.equal(updates.snapshot().phase, "ready");
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("overlapping status writes do not collide on one temporary file", async () => {
+  const { home, updates } = await setup();
+  try {
+    await Promise.all(Array.from({ length: 12 }, () => updates.dismissError()));
+    const status = JSON.parse(await fs.readFile(path.join(home, "update-status.json"), "utf8"));
+    assert.equal(status.available, false);
+    const leftovers = (await fs.readdir(home)).filter((name) => name.endsWith(".tmp"));
+    assert.deepEqual(leftovers, []);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

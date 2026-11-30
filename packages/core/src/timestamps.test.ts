@@ -44,3 +44,34 @@ test("compact timestamps follow the live clock preference, reused dates and plug
     await win.happyDOM.close();
   }
 });
+
+test("date formatters are built once, not for every timestamp", async () => {
+  const win = new Window({ url: "https://discord.com/channels/1/2" });
+  const keys = ["window", "document", "Element", "MutationObserver"] as const;
+  const descriptors = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  for (const key of keys) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: key === "window" ? win : win[key] });
+  win.document.body.innerHTML = Array.from({ length: 60 }, (_, index) =>
+    `<li id="chat-messages-2-${index}"><time datetime="2026-10-26T15:${String(index).padStart(2, "0")}:05">15:${index}</time></li>`).join("");
+  const RealFormat = Intl.DateTimeFormat;
+  let built = 0;
+  // Building a formatter is far more expensive than using one.
+  Intl.DateTimeFormat = function (...args: ConstructorParameters<typeof RealFormat>) {
+    built++;
+    return new RealFormat(...args);
+  } as unknown as typeof RealFormat;
+  try {
+    await FullTimestamps.start?.();
+    const decorated = win.document.querySelectorAll("time[data-vestra-time][data-vestra-time-compact]").length;
+    assert.equal(decorated, 60);
+    assert.ok(built <= 2, `built ${built} formatters for 60 timestamps`);
+  } finally {
+    Intl.DateTimeFormat = RealFormat;
+    await FullTimestamps.stop?.();
+    keys.forEach((key, i) => {
+      const descriptor = descriptors[i];
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+    await win.happyDOM.close();
+  }
+});

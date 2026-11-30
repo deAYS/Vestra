@@ -260,6 +260,42 @@ const cssRules = (css: string) =>
     selector: match[1]!.trim(),
     body: match[2]!,
   }));
+/** The complex selectors of a selector list; commas inside parentheses do not split. */
+const complexSelectors = (selector: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < selector.length; index++) {
+    const char = selector[index];
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (char === "," && depth === 0) {
+      parts.push(selector.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  parts.push(selector.slice(start).trim());
+  return parts;
+};
+
+test("no theme rule puts :has() ahead of a universal subject", () => {
+  // Chromium cannot narrow such a rule: any child-list or class change then
+  // restyles every element the `*` can match, i.e. the whole app.
+  const glass = THEME_LIBRARY.find((theme) => theme.name === "Vestra Liquid Glass")!;
+  const sheets = [
+    ...THEME_LIBRARY.map((theme) => theme.css),
+    customizedThemeCss({ css: glass.css, customization: DEFAULT_THEME_CUSTOMIZATION }),
+    customizedThemeCss({
+      css: "/** @name Plain */\n:root{--background-primary:#102030}",
+      customization: { ...DEFAULT_THEME_CUSTOMIZATION, backgroundImage: "data:image/png;base64,aGVsbG8=" },
+    }),
+  ];
+  for (const css of sheets)
+    for (const rule of cssRules(css))
+      for (const part of complexSelectors(rule.selector))
+        if (/(?:^|[\s>~+])\*$/.test(part))
+          assert.ok(!part.includes(":has("), `:has() ahead of "*" in ${part}`);
+});
 
 test("customized glass paints large panes from the pre-blurred image with no live backdrop blur", () => {
   const glass = THEME_LIBRARY.find((theme) => theme.name === "Vestra Liquid Glass")!;
@@ -343,6 +379,36 @@ test("CSS wallpapers feed the renderer for Liquid Glass with and without a custo
   );
 });
 
+test("a full library refuses another theme with a readable sentence", () => {
+  const store = new SettingsStore();
+  store.setThemes(
+    Array.from({ length: 32 }, (_, index) => ({
+      id: `theme-${index}`,
+      name: `Theme ${index}`,
+      author: "Test",
+      css: `a{order:${index}}`,
+      enabled: false,
+    })),
+  );
+  // Applying a curated preset that is not in the library adds a 33rd theme.
+  assert.throws(
+    () => applyThemePreset(store, THEME_LIBRARY[0]!),
+    (error: unknown) =>
+      error instanceof Error &&
+      /^Your library is full \(32 themes\)\./.test(error.message) &&
+      !error.message.includes("{"),
+  );
+  assert.equal(store.getThemes().length, 32);
+});
+
+test("an invalid theme is refused with its field named, not a validation dump", () => {
+  const store = new SettingsStore();
+  assert.throws(
+    () => store.setThemes([{ id: "bad id", name: "Theme", author: "Test", css: "a{}", enabled: false }]),
+    (error: unknown) => error instanceof TypeError && /id/.test(error.message) && !error.message.includes("{"),
+  );
+});
+
 test("panes nested in panes tint over their parent instead of repainting the image", () => {
   const glass = THEME_LIBRARY.find((theme) => theme.name === "Vestra Liquid Glass")!;
   for (const css of [glass.css, customizedThemeCss({ css: glass.css, customization: DEFAULT_THEME_CUSTOMIZATION })])
@@ -352,9 +418,9 @@ test("panes nested in panes tint over their parent instead of repainting the ima
     );
 });
 
-test("Liquid Glass 2.3.0 has no live backdrop blur on large panes", () => {
+test("Liquid Glass 2.3.1 has no live backdrop blur on large panes", () => {
   const glass = THEME_LIBRARY.find((theme) => theme.name === "Vestra Liquid Glass")!;
-  assert.match(glass.css, /@version 2\.3\.0/);
+  assert.match(glass.css, /@version 2\.3\.1/);
   const rules = cssRules(glass.css);
   for (const rule of rules.filter((rule) => LARGE_PANES.test(rule.selector)))
     assert.ok(!rule.body.includes("backdrop-filter"), `no backdrop blur on ${rule.selector}`);
@@ -402,10 +468,21 @@ test("the Home panel also drops a theme's live blur and keeps nested panes tinte
     rules.some((rule) => rule.selector.includes(home) && rule.body.includes("backdrop-filter:var(--vestra-glass-pane-filter,none)!important")),
     "the generated pane-filter override covers Home",
   );
-  assert.ok(
-    rules.some((rule) => rule.selector.includes(home) && rule.selector.endsWith(">*") && rule.body.includes("--vestra-glass-image:none") && !rule.selector.includes("#app-mount :is([role")),
-    "Home children reset the image variable in the generated CSS",
-  );
+  // Home's content child resets the variable without a :has() ahead of the subject.
+  for (const css of [glass.css, customizedThemeCss({ css: glass.css, customization: DEFAULT_THEME_CUSTOMIZATION })])
+    assert.ok(
+      cssRules(css).some(
+        (rule) =>
+          rule.body.includes("--vestra-glass-image:none") &&
+          complexSelectors(rule.selector).some(
+            (part) =>
+              part.includes('[class*="container_"]') &&
+              part.endsWith('>[class*="tabBody_"]') &&
+              !part.includes(":has("),
+          ),
+      ),
+      "Home's content resets the image variable",
+    );
 });
 
 test("preview frames give theme pane blur rules precedence over their own", () => {

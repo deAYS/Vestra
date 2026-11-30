@@ -7,11 +7,8 @@ import {
 import { Styles, type StylesManager } from "./api/styles.js";
 import { Native, type NativeBridge } from "./api/native.js";
 import glassCss from "../../../themes/liquid-glass.theme.css";
-import releasedGlassCss from "../../../themes/history/liquid-glass-2.0.1.theme.css";
-import readabilityGlassCss from "../../../themes/history/liquid-glass-2.1.0.theme.css";
-import lastGlassCss from "../../../themes/history/liquid-glass-2.2.0.theme.css";
 import afterglowCss from "../../../themes/afterglow.theme.css";
-import releasedAfterglowCss from "../../../themes/history/afterglow-1.0.0.theme.css";
+import { isSupersededAfterglow, isSupersededGlass } from "./themeHistory.js";
 import { customizedThemeCss, glassInputs } from "./themeCustomization.js";
 import { createGlassRenderer, type GlassRenderer } from "./glassWallpaper.js";
 import { AUTOCOMPLETE_STATES_CSS } from "./themeInteractions.js";
@@ -307,21 +304,16 @@ export const MIDNIGHT_THEME = THEME_LIBRARY[0]!.css;
 /** Exact shipped CSS only: a custom theme sharing our name is never replaced. */
 export function upgradeBuiltinThemes(store: SettingsStore): void {
   let changed = false;
-  const previousGlass = releasedGlassCss
-    .replace("@version 2.0.1", "@version 2.0.0")
-    .replace("padding-top:12px!important;box-sizing:border-box;", "");
   const next = store.getThemes().map((theme) => {
     if (
       theme.name === "Vestra Liquid Glass" &&
       theme.author === "Vestra" &&
-      [previousGlass, releasedGlassCss, readabilityGlassCss, lastGlassCss].includes(
-        theme.css.replace(/\r\n/g, "\n"),
-      )
+      isSupersededGlass(theme.css)
     ) {
       changed = true;
       return { ...theme, css: glassCss };
     }
-    if (theme.name === "Vestra Afterglow" && theme.author === "Vestra" && theme.css.replace(/\r\n/g,"\n") === releasedAfterglowCss) {
+    if (theme.name === "Vestra Afterglow" && theme.author === "Vestra" && isSupersededAfterglow(theme.css)) {
       changed = true;
       return { ...theme, css: afterglowCss };
     }

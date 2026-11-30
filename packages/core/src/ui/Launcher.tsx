@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SettingsStore } from "../api/settings.js";
 import { BrandMark } from "./Brand.js";
 import { Toasts } from "../api/toasts.js";
-import { DEFAULT_OVERLAY_KEYBIND } from "./keybind.js";
+import { resolveOverlayKeybind } from "./keybind.js";
 import { useSettingsSnapshot } from "./hooks.js";
 
 export const LAUNCHER_HIDDEN_KEY = "launcherHidden";
@@ -130,9 +130,9 @@ export function Launcher({
     setVanishing(true);
     const finish = (): void => {
       settings.setPluginSetting("Vestra", LAUNCHER_HIDDEN_KEY, true);
-      const shortcut =
-        settings.getPluginSetting("Vestra", "overlayKeybind") ||
-        DEFAULT_OVERLAY_KEYBIND;
+      const shortcut = resolveOverlayKeybind(
+        settings.getPluginSetting("Vestra", "overlayKeybind"),
+      );
       Toasts.info(
         "Floating button hidden",
         `Use ${shortcut} to open Vestra, then choose Show floating button in the sidebar.`,

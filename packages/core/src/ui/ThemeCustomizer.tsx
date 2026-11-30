@@ -152,7 +152,7 @@ export function ThemeCustomizer({
     try {
       settings.setThemeCustomization(
         theme.id,
-        reset ? undefined : ThemeCustomizationSchema.parse(draft),
+        reset ? undefined : draft,
       );
       await settings.flush();
       if (reset) {

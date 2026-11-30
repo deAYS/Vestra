@@ -1019,3 +1019,95 @@ test("failure notice falls back to this process without a usable record", async 
   );
   assert.equal(await installedManagerTarget(dir, "copy.exe"), "copy.exe");
 });
+
+test("a version staged while recovery waits for the running one is patched ahead", async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "vestra-recovery-test-"));
+  const home = path.join(base, "home");
+  const rootDir = path.join(base, "Discord");
+  await fs.mkdir(home, { recursive: true });
+  const make = async (version: string): Promise<DiscordInstallation> => {
+    const appDir = path.join(rootDir, `app-${version}`);
+    const asarPath = path.join(appDir, "resources", "app.asar");
+    await fs.mkdir(path.dirname(asarPath), { recursive: true });
+    await fs.writeFile(asarPath, "unpatched " + version);
+    return { channel: "stable", version, rootDir, appDir, asarPath, isActive: true };
+  };
+  await fs.writeFile(path.join(home, "maintenance.json"), JSON.stringify(enabled));
+  await fs.writeFile(
+    path.join(home, "installs.json"),
+    JSON.stringify({ old: { asarPath: path.join(rootDir, "app-1.0.8", "resources", "app.asar"), rootDir, channel: "stable", payloadVersion: "1" } }),
+  );
+  let current = await make("1.0.9");
+  const healthy = new Set<string>();
+  const runningIn = new Map<string, number[]>();
+  const alive = new Set<number>();
+  const patched: string[] = [];
+  const notified: string[] = [];
+  let time = 0;
+  let release!: () => void;
+  const exitPoll = new Promise<void>((resolve) => (release = resolve));
+  const service = {
+    context: { homeDir: home },
+    async discover() {
+      return [current];
+    },
+    async check() {
+      const ok = healthy.has(current.asarPath);
+      return { statuses: [{ installation: current, health: ok ? "healthy" : "not-installed", vestraInstalled: ok, repairable: true }], stale: [] };
+    },
+  } as unknown as InstallerService;
+  const monitor = new RecoveryMonitor(
+    {
+      service,
+      async processesFor(target) {
+        return [...(runningIn.get(target.appDir) ?? [])];
+      },
+      isAlive: (pid) => alive.has(pid),
+      async patch() {
+        patched.push(current.version!);
+        healthy.add(current.asarPath);
+      },
+      notify: (channel, version) => notified.push(`${channel}:${version}`),
+      now: () => time,
+      async wait(ms) {
+        time += ms;
+        if (ms === 5000) await exitPoll;
+      },
+    },
+    {
+      async run() {
+        throw new Error("lifecycle must not run");
+      },
+    },
+  );
+  try {
+    // Discord already runs an unpatched 1.0.9: recovery waits for it to exit.
+    runningIn.set(current.appDir, [11]);
+    alive.add(11);
+    await monitor.evaluate(enabled, "staged");
+    assert.equal((await readRecoveryState(home)).stable?.phase, "waiting-for-exit");
+    // The updater stages 1.0.10 while 1.0.9 keeps running.
+    current = await make("1.0.10");
+    await monitor.evaluate(enabled, "staged");
+    assert.deepEqual(patched, ["1.0.10"], "the staged version is patched before Discord restarts into it");
+    const record = (await readRecoveryState(home)).stable;
+    assert.equal(record?.phase, "patched");
+    assert.equal(record?.version, "1.0.10");
+    // Discord restarts into the patched 1.0.10: nothing left to wait for or announce.
+    alive.delete(11);
+    runningIn.set(current.appDir, [21]);
+    alive.add(21);
+    release();
+    await monitor.settled();
+    assert.deepEqual(patched, ["1.0.10"]);
+    assert.deepEqual(notified, ["stable:1.0.9"]);
+    assert.equal((await readRecoveryState(home)).stable?.phase, "patched");
+  } finally {
+    // Nothing is running any more: let any waiter finish before the files go.
+    alive.clear();
+    runningIn.clear();
+    release();
+    await monitor.settled();
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});

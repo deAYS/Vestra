@@ -41,6 +41,7 @@ export class ManagerUpdates {
   private release: ReleasePackage | undefined;
   private packageFile: string | undefined;
   private busy = false;
+  private statusWrites: Promise<void> = Promise.resolve();
   private resumePending = false;
   private distributionInfo: { portable: boolean; target: string } | undefined;
   private get home(): string {
@@ -123,7 +124,15 @@ export class ManagerUpdates {
     for (const win of BrowserWindow.getAllWindows())
       if (!win.webContents.isDestroyed())
         win.webContents.send(MANAGER_IPC.updateState, this.snapshot());
-    await fs.mkdir(this.home, { recursive: true });
+    await this.writeStatusFile();
+  }
+  /**
+   * Mirrors the state into update-status.json for other readers. It is only
+   * informational: a write that fails (locked, denied) must never fail a
+   * check or stop the Manager from opening. Writes run one at a time, each
+   * through its own temporary file.
+   */
+  private writeStatusFile(): Promise<void> {
     const status = JSON.stringify({
       available: ["available", "ready", "downloading"].includes(
         this.state.phase,
@@ -131,11 +140,19 @@ export class ManagerUpdates {
       version: this.state.version,
       checkedAt: this.state.checkedAt,
     });
-    await fs.writeFile(path.join(this.home, "update-status.json.tmp"), status);
-    await fs.rename(
-      path.join(this.home, "update-status.json.tmp"),
-      path.join(this.home, "update-status.json"),
-    );
+    const filename = path.join(this.home, "update-status.json");
+    const write = this.statusWrites.then(async () => {
+      const temporary = `${filename}.${process.pid}.${randomUUID()}.tmp`;
+      try {
+        await fs.mkdir(this.home, { recursive: true });
+        await fs.writeFile(temporary, status);
+        await fs.rename(temporary, filename);
+      } catch {
+        await fs.rm(temporary, { force: true }).catch(() => {});
+      }
+    });
+    this.statusWrites = write;
+    return write;
   }
   /** Surfaces a handoff failure; handoffError survives later phase changes until dismissed. */
   private async fail(message: string): Promise<void> {

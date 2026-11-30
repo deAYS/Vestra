@@ -10,10 +10,18 @@ export interface QuickCssState {
   css: string;
 }
 
+/** How long a text edit of live CSS waits for the next keystroke before it is applied. */
+export const QUICKCSS_APPLY_DELAY_MS = 150;
+
 export interface StartQuickCssDeps {
   settings?: SettingsStore;
   styles?: StylesManager;
   logger?: ScopedLogger;
+  /** Timer seam for the apply delay (tests inject a fake clock). */
+  timers?: {
+    setTimeout(callback: () => void, ms: number): unknown;
+    clearTimeout(handle: unknown): void;
+  };
 }
 
 /** One-shot apply of a customCss snapshot. Never throws; errors go through Logger. */
@@ -32,7 +40,8 @@ export function applyQuickCssState(state: QuickCssState, styles?: StylesManager)
 
 /**
  * Sync QuickCSS with Settings from now until the returned stop function runs.
- * Applies the current snapshot immediately, then re-applies on changes.
+ * Applies the current snapshot immediately, then re-applies on changes; an
+ * edit of CSS that is already live is applied once typing pauses.
  * Stop unsubscribes and removes the element (safe to call twice).
  */
 export function startQuickCss(deps?: StartQuickCssDeps): () => void {
@@ -40,16 +49,52 @@ export function startQuickCss(deps?: StartQuickCssDeps): () => void {
   const styles = deps?.styles ?? Styles;
   const logger = deps?.logger ?? Logger.extend("QuickCSS");
 
-  let lastKey: string | undefined;
-  const apply = (state: QuickCssState): void => {
+  const timers = deps?.timers ?? {
+    setTimeout: (callback: () => void, ms: number): unknown =>
+      globalThis.setTimeout(callback, ms),
+    clearTimeout: (handle: unknown): void => {
+      globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>);
+    },
+  };
+  const isLive = (state: QuickCssState): boolean =>
+    state.enabled && state.css.trim() !== "";
+
+  /** What the stylesheet currently holds, and an edit waiting for a pause. */
+  let applied: QuickCssState | undefined;
+  let waiting: QuickCssState | undefined;
+  let timer: unknown;
+  const cancelWaiting = (): void => {
+    if (timer !== undefined) timers.clearTimeout(timer);
+    timer = undefined;
+    waiting = undefined;
+  };
+  const commit = (state: QuickCssState): void => {
+    cancelWaiting();
+    applied = { enabled: state.enabled, css: state.css };
     try {
-      const key = `${state.enabled}:${state.css}`;
-      if (key === lastKey) return;
-      lastKey = key;
       applyQuickCssState(state, styles);
     } catch (err: unknown) {
       logger.captureError(err, "QuickCSS.apply");
     }
+  };
+  const apply = (state: QuickCssState): void => {
+    const target = waiting ?? applied;
+    if (target && target.enabled === state.enabled && target.css === state.css)
+      return;
+    // Each apply makes the browser parse the sheet again and restyle all of
+    // Discord, so an edit of CSS that is already live waits for a pause in
+    // typing. Switching it on or off, and the first apply, do not wait.
+    if (applied && isLive(applied) && isLive(state)) {
+      cancelWaiting();
+      waiting = { enabled: state.enabled, css: state.css };
+      timer = timers.setTimeout(() => {
+        const next = waiting;
+        timer = undefined;
+        if (next) commit(next);
+      }, QUICKCSS_APPLY_DELAY_MS);
+      return;
+    }
+    commit(state);
   };
 
   try {
@@ -71,6 +116,7 @@ export function startQuickCss(deps?: StartQuickCssDeps): () => void {
   return () => {
     if (stopped) return;
     stopped = true;
+    cancelWaiting();
     try {
       unsubscribe?.();
     } catch (err: unknown) {

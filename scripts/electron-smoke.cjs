@@ -526,7 +526,7 @@ app
         "keybind recorder is active",
       );
       await evaluate(
-        "document.querySelector('[aria-label=\"Change Focus shortcut\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))",
+        "document.querySelector('[aria-label=\"Change Focus shortcut\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'v',altKey:true,bubbles:true,cancelable:true}))",
       );
       assert.equal(
         await evaluate("Boolean(document.querySelector('[aria-modal=true]'))"),
@@ -1816,7 +1816,7 @@ app
         "hidden launcher is removed",
       );
       await evaluate(
-        "document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))",
+        "document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',altKey:true,bubbles:true,cancelable:true}))",
       );
       await waitFor(
         "Boolean(document.querySelector('[aria-modal=true]'))",

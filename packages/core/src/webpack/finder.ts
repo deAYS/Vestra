@@ -1,6 +1,6 @@
 import { Logger, type ScopedLogger } from "../api/logger.js";
 import { filters } from "./filters.js";
-import { defaultRequireSource, enumerateModules, getModuleCache } from "./raw.js";
+import { defaultRequireSource, enumerateModules, exportCandidates, getModuleCache } from "./raw.js";
 import { waitForModule } from "./waitFor.js";
 import type {
   FluxStoreLike,
@@ -172,15 +172,9 @@ export class WebpackFinder {
       return undefined;
     }
     if (!isRecord(exports)) return undefined;
-    if (this.test(filter, exports as WebpackExports)) return exports as WebpackExports;
-    // Like enumerateModules: a throwing `default` getter is skipped, not an error.
-    let def: unknown;
-    try {
-      def = exports["default"];
-    } catch {
-      return undefined;
-    }
-    if (isRecord(def) && def !== exports && this.test(filter, def as WebpackExports)) return def as WebpackExports;
+    // The same candidates, in the same order, as a scan of this module.
+    for (const candidate of exportCandidates(exports as WebpackExports))
+      if (this.test(filter, candidate)) return candidate;
     return undefined;
   }
 

@@ -24,6 +24,8 @@ export interface DiscordProcess {
 export interface DiscordSystem {
   processes(): Promise<DiscordProcess[]>;
   stop(process: DiscordProcess): Promise<void>;
+  /** Stops several processes in one step. Without it, `stop` runs once per process. */
+  stopAll?(processes: DiscordProcess[]): Promise<void>;
   launch(executable: string, args: string[]): Promise<void>;
   exists(filename: string): boolean;
   wait(ms: number): Promise<void>;
@@ -55,6 +57,15 @@ export async function processesUnder(
     .map((proc) => proc.pid);
 }
 
+/**
+ * taskkill arguments for exactly these processes. Never `/T`: Discord's own
+ * "Open Manager" starts this Manager as a Discord child, and a browser or game
+ * that Discord launched is its child too, so a tree kill would end them all.
+ */
+export function taskkillArgs(pids: readonly number[]): string[] {
+  return [...pids.flatMap((pid) => ["/PID", String(pid)]), "/F"];
+}
+
 export const windowsDiscordSystem: DiscordSystem = {
   async processes() {
     const script =
@@ -81,15 +92,23 @@ export const windowsDiscordSystem: DiscordSystem = {
     );
   },
   async stop(process) {
+    await windowsDiscordSystem.stopAll!([process]);
+  },
+  async stopAll(processes) {
+    if (processes.length === 0) return;
     try {
-      await execute(systemTool("taskkill"), ["/PID", String(process.pid), "/T", "/F"], {
-        windowsHide: true,
-        timeout: 15000,
-      });
+      await execute(
+        systemTool("taskkill"),
+        taskkillArgs(processes.map((process) => process.pid)),
+        { windowsHide: true, timeout: 15000 },
+      );
     } catch (error) {
+      // taskkill also fails for a process that is already gone (Discord's
+      // helpers exit with its main process); only a survivor is an error.
+      const targets = new Set(processes.map((process) => process.pid));
       if (
-        (await windowsDiscordSystem.processes()).some(
-          (candidate) => candidate.pid === process.pid,
+        (await windowsDiscordSystem.processes()).some((candidate) =>
+          targets.has(candidate.pid),
         )
       )
         throw error;
@@ -207,7 +226,8 @@ export class DiscordLifecycle {
             imageNames[channel].toLowerCase(),
       );
       stopped = matching.length > 0;
-      for (const proc of matching) await this.system.stop(proc);
+      if (this.system.stopAll) await this.system.stopAll(matching);
+      else for (const proc of matching) await this.system.stop(proc);
       for (let attempt = 0; ; attempt++) {
         const remaining = (await this.system.processes()).filter(
           (proc) =>

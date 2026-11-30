@@ -37,12 +37,17 @@ function reposPathFor(homeDir: string): string {
   return path.join(homeDir, REPOS_FILE);
 }
 
+/** A registry without inherited members: a plugin may be named `toString` or `constructor`. */
+function emptyRegistry(): InstalledRegistry {
+  return Object.create(null) as InstalledRegistry;
+}
+
 /** Load installed registry. Missing/corrupt reads as empty. */
 export async function loadInstalled(homeDir: string): Promise<InstalledRegistry> {
   try {
     const parsed = JSON.parse(await fs.promises.readFile(registryPathFor(homeDir), "utf8")) as unknown;
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
-    const out: InstalledRegistry = {};
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return emptyRegistry();
+    const out = emptyRegistry();
     for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
       try { assertPluginName(name); assertSafeVersion((value as InstalledPlugin)?.version); } catch { continue; }
       if (
@@ -55,7 +60,7 @@ export async function loadInstalled(homeDir: string): Promise<InstalledRegistry>
     }
     return out;
   } catch {
-    return {};
+    return emptyRegistry();
   }
 }
 
@@ -274,7 +279,21 @@ export async function listInstalled(
   return out.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
-/** Drop unreferenced version dirs (keeps each plugin's registry version). */
+function isVersionName(name: string): boolean {
+  try {
+    assertSafeVersion(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Drop unreferenced version dirs (keeps each plugin's registry version).
+ * The plugins root is also where people drop local plugins and keep their own
+ * files, so only `<plugin name>/<version>` folders are removed, and a plugin
+ * folder itself only once it is empty.
+ */
 export async function prunePlugins(homeDir: string): Promise<string[]> {
   const registry = await loadInstalled(homeDir);
   const root = pluginsRootFor(homeDir);
@@ -287,6 +306,7 @@ export async function prunePlugins(homeDir: string): Promise<string[]> {
   const removed: string[] = [];
   for (const name of names) {
     if (name === INSTALLED_FILE || name.endsWith(".tmp")) continue;
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) continue;
     const dir = path.join(root, name);
     let st: { isDirectory(): boolean };
     try {
@@ -296,21 +316,25 @@ export async function prunePlugins(homeDir: string): Promise<string[]> {
     }
     if (!st.isDirectory()) continue;
     const keep = registry[name]?.version;
-    let versions: string[];
+    let versions: fs.Dirent[];
     try {
-      versions = await fs.promises.readdir(dir);
+      versions = await fs.promises.readdir(dir, { withFileTypes: true });
     } catch {
       continue;
     }
-    for (const v of versions) {
-      if (v !== keep) {
-        await fs.promises.rm(path.join(dir, v), { recursive: true, force: true });
-        removed.push(`${name}@${v}`);
-      }
+    for (const entry of versions) {
+      if (entry.name === keep || !entry.isDirectory() || !isVersionName(entry.name)) continue;
+      await fs.promises.rm(path.join(dir, entry.name), { recursive: true, force: true });
+      removed.push(`${name}@${entry.name}`);
     }
     if (keep === undefined) {
-      await fs.promises.rm(dir, { recursive: true, force: true });
-      removed.push(name);
+      try {
+        // Not recursive: whatever else is in there is not the store's to delete.
+        await fs.promises.rmdir(dir);
+        removed.push(name);
+      } catch {
+        /* not empty */
+      }
     }
   }
   return removed.sort();

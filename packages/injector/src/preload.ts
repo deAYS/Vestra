@@ -119,7 +119,6 @@ export function buildPreloadSource(options?: PreloadOptions): string {
     try {
       ${options?.splash === false ? "" : "mountSplash();"}
       if (splash) splash.set(12, "Loading Vestra runtime…");
-      const reused = payloadCache !== undefined;
       const payload = payloadCache || await invokeBootstrap(ticket);
       if (!payload || typeof payload.bundle !== "string" || typeof payload.loader !== "string") throw new Error("Invalid bootstrap response");
       payloadCache = payload;
@@ -133,7 +132,8 @@ export function buildPreloadSource(options?: PreloadOptions): string {
       for (const plugin of payload.plugins || []) {
         if (!sessionReady || generation !== ticket) return;
         if (loadedPlugins.has(plugin.name)) continue;
-        try { await webFrame.executeJavaScript(plugin.source + "\\n//# sourceURL=vestra-plugin-" + encodeURIComponent(plugin.name) + ".js"); loadedPlugins.add(plugin.name); }
+        // ";void 0": a file ending in a pending promise must not hold the runtime back.
+        try { await webFrame.executeJavaScript(plugin.source + "\\n;void 0;\\n//# sourceURL=vestra-plugin-" + encodeURIComponent(plugin.name) + ".js"); loadedPlugins.add(plugin.name); }
         catch (err) {
           console.error("[Vestra] plugin failed:", plugin.name, err);
           try { await webFrame.executeJavaScript("window.Vestra.Toasts.error('Plugin failed to load'," + JSON.stringify(plugin.name) + ")"); } catch (_) {}
@@ -142,7 +142,7 @@ export function buildPreloadSource(options?: PreloadOptions): string {
       if (!sessionReady || generation !== ticket) return;
       if (splash) splash.set(55, "Starting plugins and themes…");
       await webFrame.executeJavaScript(payload.loader + "\\n//# sourceURL=vestra-loader.js");
-      if (reused && sessionReady && generation === ticket) { try { await ipcRenderer.invoke(prefix + "started", []); } catch (_) {} }
+      if (sessionReady && generation === ticket) { try { await ipcRenderer.invoke(prefix + "started", []); } catch (_) {} }
     } catch (err) {
       console.error("[Vestra] bootstrap failed:", err);
       if (sessionReady && generation === ticket) { failed = true; await reportFailure(err); }

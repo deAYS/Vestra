@@ -27,12 +27,17 @@ export interface RegistryLoadDiagnostics {
   warning?: string | undefined;
 }
 
-/** Load the registry with per-record diagnostics. Missing/corrupt files yield `{}`. */
+/**
+ * Load the registry with per-record diagnostics. Missing/corrupt files yield
+ * `{}`. A file that exists but cannot be read (busy, denied) rejects instead:
+ * callers save the registry back, and an empty result would drop every record.
+ */
 export async function loadRegistryWithDiagnostics(registryPath: string): Promise<RegistryLoadDiagnostics> {
   let raw: string;
   try {
     raw = await fs.promises.readFile(registryPath, "utf8");
-  } catch {
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return { registry: {}, malformedKeys: [], malformed: {} };
   }
   try {

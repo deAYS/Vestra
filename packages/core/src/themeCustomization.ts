@@ -349,7 +349,8 @@ ${scope}{--vestra-custom-wallpaper:${wallpaper};--glass-home-rgb:${paneRgb};--gl
 #app-mount :is([class*="app_"],[class*="appMount_"],[class*="bg_"],[class*="layers_"],[class*="layer_"],[class*="base_"],[class*="sidebar_"],[class*="sidebarList_"],[class*="chat_"],[class*="chatContent_"],[class*="content_"],[class*="page_"])${exclude}{background:transparent!important;}
 #app-mount :is([class*="guilds_"],[class*="sidebarList_"],[class*="privateChannels_"],[class*="chat_"],[class*="membersWrap_"],[class*="panels_"],[class*="channelTextArea_"])${exclude}{background:var(--glass-pane),linear-gradient(${pane},${pane}),${GLASS_PANE_IMAGE}!important;backdrop-filter:${GLASS_PANE_FILTER}!important;border:1px solid var(--glass-edge)!important;border-radius:${c.radius}px!important;box-shadow:var(--glass-shadow)!important;}
 #app-mount [class*="container_"]:has(>[class*="tabBody_"])${exclude}{backdrop-filter:${GLASS_PANE_FILTER}!important;}
-#app-mount :is([class*="guilds_"],[class*="sidebarList_"],[class*="privateChannels_"],[class*="chat_"],[class*="membersWrap_"],[class*="panels_"],[class*="channelTextArea_"],[class*="container_"]:has(>[class*="tabBody_"]))${exclude}>*{--vestra-glass-image:none;}
+#app-mount :is([class*="guilds_"],[class*="sidebarList_"],[class*="privateChannels_"],[class*="chat_"],[class*="membersWrap_"],[class*="panels_"],[class*="channelTextArea_"])${exclude}>*{--vestra-glass-image:none;}
+#app-mount [class*="container_"]${exclude}>[class*="tabBody_"]{--vestra-glass-image:none;}
 :root[data-vestra-glass="layer"] #app-mount::before{inset:-${Math.ceil(c.blur * 2)}px;filter:blur(${c.blur}px) saturate(${c.saturation}%) brightness(${c.brightness}%);}
 #app-mount [class*="guilds_"]${exclude}{--vestra-rail-inset:max(12px,${c.radius}px);box-sizing:border-box!important;padding-top:var(--vestra-rail-inset)!important;}
 #app-mount [class*="guilds_"]${exclude}:has([class*="scroller_"]){padding-top:0!important;}
