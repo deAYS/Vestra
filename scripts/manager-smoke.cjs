@@ -52,6 +52,19 @@ for (const [name, result] of Object.entries({
   },
   // A closed fixture Discord: Repair runs without the restart warning.
   "discord-running": false,
+  "discord-health": {
+    channel: "stable",
+    findings: [
+      { id: "running", level: "ok", text: "Discord is closed." },
+      {
+        id: "cache",
+        level: "info",
+        text: "Discord's cache uses 2 MB.",
+        hint: "Clearing it can fix slow loading or broken images.",
+        action: "clear-cache",
+      },
+    ],
+  },
 }))
   ipcMain.handle("vestra-manager:" + name, () => result);
 
@@ -405,6 +418,42 @@ app
           "getComputedStyle(document.querySelector('[data-testid=notice-dismiss]')).backgroundColor",
         ),
         "rgba(0, 0, 0, 0)",
+      );
+      assert.equal(
+        await evaluate(
+          "typeof window.vestraManager.clearDiscordCache+typeof window.vestraManager.discordHealth",
+        ),
+        "functionfunction",
+      );
+      await evaluate(
+        "document.querySelector('[data-testid=row-menu-stable]').click()",
+      );
+      await wait(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('[data-testid=health-stable]'))",
+          ),
+        "menu offers the Discord health check",
+      );
+      await evaluate(
+        "document.querySelector('[data-testid=health-stable]').click()",
+      );
+      await wait(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('[data-testid=health-cache] [data-testid=health-clear-cache]'))&&document.activeElement===document.querySelector('[data-testid=health-close]')",
+          ),
+        "health report renders with Close focused",
+      );
+      await evaluate(
+        "document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+      );
+      await wait(
+        () =>
+          evaluate(
+            "!document.querySelector('[data-testid=health-dialog]')",
+          ),
+        "Escape closes the health report",
       );
       if (process.env.VESTRA_MANAGER_SCREENSHOT) {
         await wait(
