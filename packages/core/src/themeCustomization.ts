@@ -56,16 +56,10 @@ interface AuthoredFacts {
 /** Generator work counters; tests use them to observe cache hits. */
 export const themeCssCounters = { generated: 0, authoredScans: 0 };
 
-/**
- * The regex pass over the theme's own CSS depends on the CSS alone. The
- * facts are small, so the whole library (32 themes) plus a draft fits.
- */
+/** Sized for the whole library (32 themes) plus a draft. */
 const authoredFactsCache = boundedCache<AuthoredFacts>(33);
 
-/**
- * The value of the declaration starting at `from`: up to the first `;` or `}`
- * outside quotes and parentheses, so `url("data:image/png;base64,…")` stays whole.
- */
+/** Value up to the first `;` or `}` outside quotes and parentheses, so data: URLs stay whole. */
 function declarationValue(css: string, from: number): string {
   let depth = 0;
   let quote = "";
@@ -84,8 +78,8 @@ function declarationValue(css: string, from: number): string {
 }
 
 /**
- * The first `pattern` declaration's value, `!important` removed; with
- * `important`, the first one marked `!important`. `pattern` must be global.
+ * First matching declaration value without `!important`, or with `important`
+ * the first one marked `!important`. `pattern` must be global.
  */
 function authoredValue(
   css: string,
@@ -100,11 +94,7 @@ function authoredValue(
   return undefined;
 }
 
-/**
- * Replace `var(--name)` (or `var(--name,fallback)`) with the value the theme
- * itself declares for `--name`, else the fallback. Unknown variables and
- * cycles stay as they are (and make the wallpaper undrawable).
- */
+/** Resolve `var(--name[,fallback])` from the theme's own declarations. Unknown names and cycles stay. */
 function resolveVariables(css: string, value: string): string {
   let result = value;
   for (let pass = 0; pass < 4 && /var\(/i.test(result); pass++) {
@@ -155,22 +145,12 @@ function authoredFacts(css: string): AuthoredFacts {
   return facts;
 }
 
-/**
- * Large panes paint the pre-blurred wallpaper (see glassWallpaper.ts) fixed to
- * the window, like the sharp wallpaper, instead of a live backdrop blur.
- */
+/** Panes paint the pre-blurred wallpaper (glassWallpaper.ts) instead of a live backdrop blur. */
 const GLASS_PANE_IMAGE = "var(--vestra-glass-image,none) center/cover fixed";
-/**
- * The generated pane rule switches off any live pane blur of the theme itself
- * (edited copies of older Liquid Glass versions keep theirs). Only preview
- * frames, which have no renderer, define this variable to show the blur.
- */
+/** Turns off the theme's own pane blur; only preview frames set the variable to show it. */
 const GLASS_PANE_FILTER = "var(--vestra-glass-pane-filter,none)";
 
-/**
- * A CSS wallpaper the renderer can draw: gradients only, with nothing to
- * fetch and no variables to resolve. Flat colours need no blurred copy.
- */
+/** Gradients only: nothing to fetch, no variables. Flat colours need no blurred copy. */
 function drawableCss(css: string | undefined): string | null {
   if (!css || !css.includes("gradient(") || /url\(|var\(/i.test(css))
     return null;
@@ -217,11 +197,8 @@ function backgroundLayers(value: string): string[] {
 }
 
 /**
- * Classify a wallpaper value. A single `url()` of a data: or https: image
- * laid out as `center/cover` (optionally over a flat colour) is drawn by the
- * renderer, which falls back to the layer when it cannot read the image.
- * Gradients are rasterized. Anything else that is not a flat colour (other
- * URLs, image layouts or layers, unresolvable `var()` chains) uses the layer.
+ * A data:/https: `url()` laid out `center/cover` is drawn; gradients are rasterized.
+ * Other non-flat values (URLs, layouts, unresolved `var()`) use the layer.
  */
 function classifyWallpaper(value: string | undefined): WallpaperSource {
   const none: WallpaperSource = { image: null, css: null, forceLayer: false };
@@ -274,9 +251,8 @@ function customWallpaper(
 }
 
 /**
- * What the wallpaper renderer needs for a theme, if anything: a customized
- * theme's wallpaper with its blur, saturation and brightness, or a theme's
- * own CSS wallpaper when it declares its pane blur (Liquid Glass).
+ * Renderer inputs: a customized wallpaper with its blur and filters,
+ * or a theme's own CSS wallpaper when it declares pane blur (Liquid Glass).
  */
 export function glassInputs(theme: ThemeInput): GlassInputs | null {
   const authored = authoredFacts(theme.css);
@@ -361,10 +337,7 @@ ${typography}
 `;
 }
 
-/**
- * A copy of the customization for later comparison. Strings (the embedded
- * image can be megabytes) are shared, not copied; only nested values are cloned.
- */
+/** Copy for comparison; strings (possibly megabytes) are shared, nested values cloned. */
 function snapshot(customization: ThemeCustomization): ThemeCustomization {
   const copy: Record<string, unknown> = { ...customization };
   for (const [key, value] of Object.entries(copy))
@@ -392,10 +365,7 @@ function sameCustomization(
   return keys.every((key) => sameValue(a[key], b[key]));
 }
 
-/**
- * Memoise a theme CSS generator on its inputs (theme CSS + customization
- * values). Entries hold large strings, so only a few distinct themes are kept.
- */
+/** Memoise theme CSS on its inputs. Entries hold large strings, so few themes are kept. */
 export function memoizeThemeCss(
   generate: (theme: ThemeInput) => string,
   capacity = 8,
@@ -426,10 +396,7 @@ function generateThemeCss(theme: ThemeInput): string {
 export const customizedThemeCss: (theme: ThemeInput) => string =
   memoizeThemeCss(generateThemeCss);
 
-/**
- * Library previews render every installed theme; they get their own cache,
- * sized for the whole library, so they never evict the runtime's entries.
- */
+/** Separate cache for library previews so they never evict runtime entries. */
 export const themePreviewCss: (theme: ThemeInput) => string = memoizeThemeCss(
   generateThemeCss,
   32,

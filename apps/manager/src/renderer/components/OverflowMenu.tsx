@@ -16,9 +16,8 @@ interface Props {
 }
 
 /**
- * ⋯ button with a small menu. Opens with click/Enter/Space/ArrowDown, moves
- * with arrows/Home/End, closes on Escape, Tab, selection or an outside click.
- * Focus returns to the button whenever the menu closes from inside it.
+ * ⋯ menu with keyboard support (arrows, Home/End, Escape, Tab).
+ * Focus returns to the button when the menu closes from inside.
  */
 export function OverflowMenu({ label, testId, disabled, items }: Props): JSX.Element {
   const [open, setOpen] = useState(false);

@@ -56,11 +56,7 @@ function writeLocalStorage(raw: string): void {
   (ls["setItem"] as (key: string, value: string) => unknown).call(ls, VESTRA_STORAGE_KEY, raw);
 }
 
-/**
- * Default storage: `localStorage` in renderers, transparent in-memory fallback
- * elsewhere (Node/Bun). Reads/writes merge with the full persisted shape so
- * other owners' keys survive.
- */
+/** `localStorage` in renderers, in-memory elsewhere. Writes merge so other owners' keys survive. */
 export function createDefaultEnabledStateStorage(): EnabledStateStorage {
   const memory = new Map<string, boolean>();
   const hasLocalStorage = readLocalStorage() !== null || canWriteLocalStorage();
@@ -158,6 +154,11 @@ interface BootRun {
 
 type StartOutcome = { ok: true } | { ok: false; error: unknown };
 
+export interface PluginStartProblem {
+  readonly name: string;
+  readonly reason: "error" | "timeout";
+}
+
 export class PluginManager {
   private readonly plugins = new Map<string, MutablePluginState>();
   private readonly storage: EnabledStateStorage;
@@ -168,14 +169,13 @@ export class PluginManager {
   private readonly timers: PluginManagerTimers;
   /** The boot currently running in `startEnabled()`, if any. */
   private boot: BootRun | undefined;
-  /**
-   * Set as soon as stop is requested (`abortBoot()`/`shutdown()`), cleared by
-   * the next boot. While set, an interrupted late start is only undone, never
-   * restarted, so nothing starts or persists behind a running shutdown.
-   */
+  /** While set, an interrupted late start is only undone, never restarted. Cleared by the next boot. */
   private stopRequested = false;
   /** Built-in definitions by name; other plugins may not take these names. */
   private readonly reserved = new Map<string, PluginDefinition>();
+  private safeMode = false;
+  private safeModeAllowed = new Set<string>();
+  private readonly problemListeners = new Set<(problem: PluginStartProblem) => void>();
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -186,6 +186,32 @@ export class PluginManager {
     for (const listener of this.listeners) {
       try { listener(); } catch (err) { this.logger.captureError(err, "PluginManager.listener"); }
     }
+  }
+
+  /** Called when a plugin throws on start or hits the start timeout. */
+  onStartProblem(listener: (problem: PluginStartProblem) => void): () => void {
+    this.problemListeners.add(listener);
+    return () => { this.problemListeners.delete(listener); };
+  }
+
+  private reportStartProblem(name: string, reason: PluginStartProblem["reason"]): void {
+    for (const listener of [...this.problemListeners]) {
+      try { listener({ name, reason }); } catch (err) { this.logger.captureError(err, "PluginManager.problemListener"); }
+    }
+  }
+
+  /**
+   * Safe mode keeps every saved enabled flag but starts no plugin code, except
+   * the names in `allowed`. Set it before startEnabled(); it lasts until reload.
+   */
+  setSafeMode(on: boolean, allowed: Iterable<string> = []): void {
+    this.safeMode = on;
+    this.safeModeAllowed = new Set(on ? allowed : []);
+    this.emit();
+  }
+
+  isSafeMode(): boolean {
+    return this.safeMode;
   }
 
   private enqueue<T>(name: string, operation: () => Promise<T>): Promise<T> {
@@ -207,19 +233,12 @@ export class PluginManager {
     this.timers = options?.timers ?? defaultTimers;
   }
 
-  /**
-   * Reserve the names of built-in plugins. Store/local plugins load before the
-   * runtime registers built-ins, so a same-named one would otherwise take over.
-   */
+  /** Store and local plugins load first, so built-in names are reserved up front. */
   reserveNames(definitions: Iterable<PluginDefinition>): void {
     for (const definition of definitions) this.reserved.set(definition.name, definition);
   }
 
-  /**
-   * Register a plugin. Throws on invalid definition or duplicate name; a
-   * non-built-in plugin using a reserved built-in name is skipped with a
-   * console warning.
-   */
+  /** Throws on an invalid or duplicate definition; a non-built-in using a built-in name is skipped. */
   register(definition: PluginDefinition): void {
     const parsed = PluginDefinitionSchema.safeParse(definition);
     if (!parsed.success) {
@@ -274,6 +293,8 @@ export class PluginManager {
     state.enabled = true;
     this.persist();
     if (state.started) return true;
+    // The saved flag changes, but the plugin waits for a normal launch.
+    if (this.safeMode && !this.safeModeAllowed.has(name)) return true;
     if (state.definition.start === undefined) {
       state.started = true;
       return true;
@@ -281,10 +302,7 @@ export class PluginManager {
     return this.runStart(name, state);
   }
 
-  /**
-   * Start (or keep waiting on a timed-out earlier start: never two at once),
-   * time-boxed to PLUGIN_START_TIMEOUT_MS. Runs inside the plugin's queue.
-   */
+  /** Start, time-boxed to PLUGIN_START_TIMEOUT_MS. A timed-out start is awaited, never repeated. */
   private async runStart(name: string, state: MutablePluginState): Promise<boolean> {
     const reused = state.pendingStart;
     let pending: Promise<void>;
@@ -310,6 +328,7 @@ export class PluginManager {
         state.enabled = false;
         this.persist();
         this.logger.captureError(err, `plugin "${name}" start`);
+        this.reportStartProblem(name, "error");
         return false;
       }
       // A start that already timed out failed: keep `enabled` so it retries next launch.
@@ -331,6 +350,7 @@ export class PluginManager {
           () => this.settleLateStart(name, state, pending, { ok: true }),
           (error: unknown) => this.settleLateStart(name, state, pending, { ok: false, error }),
         );
+        this.reportStartProblem(name, "timeout");
       }
       return false;
     }
@@ -385,11 +405,8 @@ export class PluginManager {
   }
 
   /**
-   * A start that outlived its timeout settled with nobody waiting on it.
-   * - Re-enabled meanwhile and never interrupted: it counts as started.
-   * - Interrupted by disable/shutdown: undo it, then start fresh once if the
-   *   plugin is enabled again and the runtime is running.
-   * - Otherwise: undo it (stop once). `enabled` is never changed here.
+   * A timed-out start settled. Re-enabled and uninterrupted: it counts as started.
+   * Interrupted: undo it, then restart once if enabled and running. Otherwise undo it.
    */
   private settleLateStart(name: string, state: MutablePluginState, pending: Promise<void>, outcome: StartOutcome): void {
     void this.enqueue(name, async () => {
@@ -458,11 +475,7 @@ export class PluginManager {
     if (this.boot !== undefined) this.boot.aborted = true;
   }
 
-  /**
-   * Runtime shutdown: stop every running plugin but KEEP persisted enabled
-   * flags so the next `start()` restores them. Stop errors are captured.
-   * Nothing is persisted after this until the next boot.
-   */
+  /** Stop every plugin but keep persisted enabled flags for the next start(). */
   async shutdown(): Promise<void> {
     this.abortBoot();
     for (const [name, state] of [...this.plugins]) {
@@ -484,9 +497,8 @@ export class PluginManager {
   }
 
   /**
-   * Boot persisted/default flags. Each plugin's saved flag is re-read when its
-   * turn comes, plugins toggled since the boot began are left alone, and
-   * `abortBoot()`/`shutdown()` stops the loop after the start in flight.
+   * Start plugins from their saved flags, re-read per plugin. Plugins toggled during
+   * the boot are left alone; abortBoot()/shutdown() stops after the start in flight.
    */
   async startEnabled(): Promise<void> {
     this.stopRequested = false;
@@ -572,10 +584,8 @@ export class PluginManager {
 }
 
 /**
- * Settings-backed storage adapter. Delegates enabled-state
- * persistence to the centralized Settings store so per-plugin `settings` and
- * `customCss` survive enabled toggles. Public `EnabledStateStorage` API is
- * unchanged; storage errors are isolated by the Settings store itself.
+ * Stores enabled flags in the Settings store so per-plugin `settings` and
+ * `customCss` survive toggles. The Settings store isolates storage errors.
  */
 export function createSettingsEnabledStateStorage(store?: SettingsStore): EnabledStateStorage {
   const target = store ?? Settings;

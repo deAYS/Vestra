@@ -19,12 +19,18 @@ import type {
   InstallStatus,
   RunStatusMap,
 } from "../../shared/types.js";
+import { clearCacheNotice } from "../../shared/doctor.js";
 import { managerApi } from "../types.js";
 
-export type OperationKind = "install" | "repair" | "uninstall" | "restart";
+export type OperationKind =
+  | "install"
+  | "repair"
+  | "uninstall"
+  | "restart"
+  | "clear-cache";
 
-/** Operations that ask first: uninstall always, install/repair only while Discord runs. */
-export type ConfirmKind = "install" | "repair" | "uninstall";
+/** Operations that ask first: uninstall always, the others only while Discord runs. */
+export type ConfirmKind = "install" | "repair" | "uninstall" | "clear-cache";
 
 export interface OperationError {
   code: InstallerErrorCode | string | undefined;
@@ -55,6 +61,7 @@ export interface ManagerState {
   repair(channel: DiscordChannel): Promise<void>;
   restart(channel: DiscordChannel): Promise<void>;
   retry(channel: DiscordChannel): Promise<void>;
+  clearCache(channel: DiscordChannel): Promise<void>;
   requestUninstall(channel: DiscordChannel): void;
   cancelConfirm(): void;
   confirmNow(): Promise<void>;
@@ -96,9 +103,14 @@ function phaseText(event: InstallerProgressEvent): string {
 const OPERATIONS: Record<
   OperationKind,
   {
-    flow: (service: ServiceLike, channel: DiscordChannel) => Promise<FlowOk | FlowErr>;
+    flow: (
+      service: ServiceLike,
+      channel: DiscordChannel,
+    ) => Promise<(FlowOk & { notice?: string }) | FlowErr>;
     success: string;
     failure: string;
+    /** Shown while running when the operation reports no progress phases. */
+    working?: string;
   }
 > = {
   install: {
@@ -128,6 +140,15 @@ const OPERATIONS: Record<
     flow: runUninstallFlow,
     success: "Vestra was removed.",
     failure: "Uninstall failed.",
+  },
+  "clear-cache": {
+    flow: async (_service, channel) => {
+      const result = await managerApi().clearDiscordCache({ channels: [channel] });
+      return { ok: true, notice: clearCacheNotice(result) };
+    },
+    success: "Discord's cache was cleared.",
+    failure: "Clearing the cache failed.",
+    working: "Clearing Discord cache…",
   },
 };
 
@@ -189,11 +210,7 @@ export function useManager(): ManagerState {
   const devModeRef = useRef(devMode);
   devModeRef.current = devMode;
 
-  /**
-   * Recovery record per channel as of the last time that channel's files were
-   * read (boot/Refresh, after its own operation, or a poll re-read). A change
-   * since then means the row's file state may be stale.
-   */
+  /** Recovery record per channel when its files were last read; a change means the row may be stale. */
   const recoverySeen = useRef<Partial<Record<DiscordChannel, string>>>({});
   const shallowRef = useRef(shallow);
   shallowRef.current = shallow;
@@ -289,10 +306,8 @@ export function useManager(): ManagerState {
             );
           }
         } catch (err: unknown) {
-          // Discovery failure is NOT an empty list: the bridge may be down
-          // (e.g. preload failed) or the service threw. Surface it distinctly
-          // and never erase previously discovered installations here —
-          // callers only replace them on success below.
+          // A failed discovery is not an empty list: report it and keep the
+          // previously discovered installations.
           if (!mounted.current) return;
           const detail = err instanceof Error ? err.message : String(err);
           if (devModeRef.current) {
@@ -342,11 +357,8 @@ export function useManager(): ManagerState {
   );
 
   /**
-   * Background refresh. Files outrank start status in the row, so a channel's
-   * files are re-read when recovery changed its record since they were last
-   * read (a background re-install), or when Discord moved to another version
-   * (a self-update, e.g. with recovery off). Only re-read channels are noted,
-   * so a change that lands during another channel's operation is not lost.
+   * Re-read a channel's files when recovery changed its record or Discord switched versions.
+   * Only re-read channels are noted, so a change during another operation isn't lost.
    */
   const pollRun = useCallback(async (): Promise<void> => {
     const map = await loadRun();
@@ -442,7 +454,9 @@ export function useManager(): ManagerState {
         if (!mounted.current) return;
         await finishMutation(channel);
         if (result.ok) {
-          setNotice(composeNotice(operation.success, result.warning));
+          setNotice(
+            result.notice ?? composeNotice(operation.success, result.warning),
+          );
         } else {
           setError({
             code: result.code,
@@ -466,7 +480,10 @@ export function useManager(): ManagerState {
 
   /** Install/Repair warn first only when that Discord is open (it will restart). */
   const closeAndRun = useCallback(
-    async (channel: DiscordChannel, kind: "install" | "repair"): Promise<void> => {
+    async (
+      channel: DiscordChannel,
+      kind: "install" | "repair" | "clear-cache",
+    ): Promise<void> => {
       if (busy.current) return;
       busy.current = true;
       setActiveOp({ channel, kind });
@@ -496,6 +513,11 @@ export function useManager(): ManagerState {
   );
   const repair = useCallback(
     (channel: DiscordChannel) => closeAndRun(channel, "repair"),
+    [closeAndRun],
+  );
+
+  const clearCache = useCallback(
+    (channel: DiscordChannel) => closeAndRun(channel, "clear-cache"),
     [closeAndRun],
   );
 
@@ -550,7 +572,12 @@ export function useManager(): ManagerState {
     run,
     activeOp,
     progress,
-    progressText: progress === null ? null : phaseText(progress),
+    progressText:
+      progress !== null
+        ? phaseText(progress)
+        : activeOp !== null
+          ? (OPERATIONS[activeOp.kind].working ?? null)
+          : null,
     error,
     errorChannel,
     discoveryError,
@@ -561,6 +588,7 @@ export function useManager(): ManagerState {
     repair,
     restart,
     retry,
+    clearCache,
     requestUninstall,
     cancelConfirm,
     confirmNow,

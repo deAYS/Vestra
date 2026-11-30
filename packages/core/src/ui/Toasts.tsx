@@ -13,6 +13,8 @@ const CSS = `
 .vs-toast-symbol{width:32px;height:32px;display:grid;place-items:center;flex:none;color:var(--toast-accent);border-radius:11px;background:color-mix(in srgb,var(--toast-accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--toast-accent) 16%,transparent)}
 .vs-toast-symbol>svg{width:18px;height:18px}.vs-toast-copy{flex:1;min-width:0}.vs-toast-title{font-size:14px;line-height:1.4;font-weight:600;letter-spacing:-.015em;color:#f2ecfa;overflow-wrap:anywhere}
 .vs-toast-message{font-size:13px;color:#bdb2cc;margin-top:5px;line-height:1.6;overflow-wrap:anywhere}
+.vs-toast-action{margin-top:10px;padding:6px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--toast-accent) 30%,transparent);background:color-mix(in srgb,var(--toast-accent) 14%,transparent);color:#f2ecfa;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.vs-toast-action:hover{background:color-mix(in srgb,var(--toast-accent) 22%,transparent)}.vs-toast-action:focus-visible{outline:2px solid var(--toast-accent);outline-offset:2px}
 .vs-toast-close{position:absolute;top:10px;right:9px;width:28px;height:28px;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;background:none;color:#a69ab8;cursor:pointer}
 .vs-toast-close svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5}.vs-toast-close:hover{background:#ffffff09;border-color:#ffffff10;color:#fff}.vs-toast-close:focus-visible{outline:2px solid var(--toast-accent);outline-offset:2px}
 .vs-toast-bar{position:absolute;inset:auto 18px 0;height:2px;border-radius:2px;background:var(--toast-accent);opacity:.35;transform-origin:left;animation:vs-toast-time linear both}
@@ -119,6 +121,16 @@ function ToastCard({
         <div className="vs-toast-title">{toast.title}</div>
         {toast.message && (
           <div className="vs-toast-message">{toast.message}</div>
+        )}
+        {toast.action && (
+          <button
+            type="button"
+            className="vs-toast-action"
+            onClick={() => manager.runAction(toast.id)}
+            tabIndex={leaving ? -1 : 0}
+          >
+            {toast.action.label}
+          </button>
         )}
       </div>
       <button

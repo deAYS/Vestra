@@ -17,8 +17,8 @@ async function readText(filename: string): Promise<string | undefined> {
 }
 
 /**
- * Start status (written by Vestra inside Discord) and recovery state for each
- * discovered install. Missing or invalid files read as "not started"; never throws.
+ * Start status and recovery state per install.
+ * Missing or invalid files read as "not started"; never throws.
  */
 export async function readRunStatus(
   home: string,

@@ -1,6 +1,6 @@
 # Roadmap
 
-## Available in the alpha
+## Available in the beta
 
 - Windows Manager with Stable as the default, backup, installation, check, repair and uninstall.
 - A guarded sandbox-compatible renderer bootstrap and dismissible startup animation.

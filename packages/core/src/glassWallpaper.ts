@@ -1,35 +1,17 @@
 /**
- * Pre-blurred wallpaper for glass panes.
+ * Blurs the static wallpaper once into `--vestra-glass-image`, so large panes
+ * avoid a per-frame `backdrop-filter`.
  *
- * A `backdrop-filter` blur on Discord's large panes is recomputed on every
- * frame that changes beneath them. The wallpaper behind those panes is static,
- * so it is blurred once here (with the customization's saturation and
- * brightness baked in) and handed to CSS as `--vestra-glass-image`; the panes
- * paint it as a fixed background beneath their tint. The sharp wallpaper on
- * `#app-mount` still shows in the gaps between panes.
- *
- * The wallpaper is either an image (`image`) or, for themes whose wallpaper is
- * CSS (gradients, colours), that CSS background value (`css`), laid out at
- * the window size in an SVG image so viewport units resolve as on the page.
- *
- * Modes, on `<html data-vestra-glass>`:
- * - `image`: the blurred image is in `--vestra-glass-image`;
- * - `layer`: the wallpaper cannot be read into a canvas (cross-origin without
- *   CORS, decode error), cannot be drawn at all (`forceLayer`: e.g. a `var()`
- *   chain or an image layout other than `center/cover`), or a pane has a
- *   transformed ancestor (a fixed background would then scroll with it); CSS
- *   blurs the one fixed wallpaper layer instead;
- * - `tint`: a flat wallpaper colour (or no blur); panes use their tints only.
+ * Modes on `<html data-vestra-glass>`: `image` (blurred copy ready); `layer` (CSS
+ * blurs the wallpaper layer when it can't be drawn or a pane is transformed);
+ * `tint` (flat colour, tints only).
  */
 
 export interface GlassInputs {
   image: string | null;
   /** CSS background value of a wallpaper without an image (used when `image` is null). */
   css?: string | null;
-  /**
-   * The wallpaper is not a flat colour but neither `image` nor `css` can draw
-   * it (used when both are null): CSS blurs the wallpaper layer itself.
-   */
+  /** Not a flat colour, but neither `image` nor `css` can draw it: CSS blurs the layer. */
   forceLayer?: boolean;
   blur: number;
   saturation: number;
@@ -106,9 +88,8 @@ type IdleWindow = Window & {
 };
 
 /**
- * `--vestra-glass-image` lives in one constructed stylesheet (`:root{}`)
- * adopted by the document, so Discord rewriting `<html>`'s inline style cannot
- * drop it. Without constructable stylesheets it falls back to the inline style.
+ * Set in an adopted stylesheet so Discord rewriting `<html>`'s inline style can't drop it.
+ * Falls back to the inline style without constructable stylesheets.
  */
 function imageVariable(doc: Document, win: Window) {
   const Sheet = (win as unknown as { CSSStyleSheet?: typeof CSSStyleSheet })
@@ -222,10 +203,7 @@ export function createGlassRenderer(deps: {
     variable.clear();
     rendered = undefined;
   };
-  /**
-   * A fixed background behaves like `scroll` under a transformed ancestor, so
-   * the blurred copy would no longer line up with the sharp wallpaper.
-   */
+  /** A transformed ancestor turns a fixed background into `scroll`, misaligning the blur. */
   const findPane = (): Element | null =>
     PANE_SELECTORS.map((selector) => doc.querySelector(selector)).find(
       (element) => element,
@@ -248,10 +226,7 @@ export function createGlassRenderer(deps: {
     win.clearTimeout(paneWatch.limit);
     paneWatch = undefined;
   };
-  /**
-   * The chat pane may mount after the (idle-deferred) first render. Watch the
-   * app for it once, coalescing mutation batches, and check it when it appears.
-   */
+  /** The chat pane may mount after the first render; watch for it once. */
   const watchPane = (): void => {
     const Observer = (win as unknown as { MutationObserver?: typeof MutationObserver })
       .MutationObserver;
@@ -312,10 +287,7 @@ export function createGlassRenderer(deps: {
       cancelResize();
     }
   };
-  /**
-   * Window size in canvas pixels: device pixel ratio capped at 1, and half
-   * resolution for strong blurs (the blur radius scales with it).
-   */
+  /** Canvas size: device pixel ratio capped at 1, half resolution for strong blurs. */
   const viewport = (inputs: GlassInputs): Size => {
     const scale =
       Math.min(1, win.devicePixelRatio || 1) *
@@ -362,9 +334,8 @@ export function createGlassRenderer(deps: {
   };
 
   /**
-   * Draw the image like CSS `center/cover` over the window, blur it from a
-   * copy padded with its edge pixels (so the edges do not fade out), and
-   * export a data URL (Discord's CSP allows data: images).
+   * Draw like CSS `center/cover`, blur from an edge-padded copy so edges don't fade,
+   * and export a data URL (Discord's CSP allows data: images).
    */
   const draw = (
     image: HTMLImageElement,

@@ -9,16 +9,10 @@ export type Unpatch = () => void;
 /** Mutate `args` in place (or observe). Return value is ignored. */
 export type BeforeHook = (args: unknown[], thisArg: unknown) => void;
 
-/**
- * Observe/override the result. Return undefined to keep it; any other value
- * (including null) replaces it.
- */
+/** Return undefined to keep the result; any other value (including null) replaces it. */
 export type AfterHook = (args: unknown[], result: unknown, thisArg: unknown) => unknown;
 
-/**
- * Replace the call. Invoke `callOriginal` (optionally with new args) to run
- * the next `instead` hook, or the original when none remain.
- */
+/** `callOriginal` runs the next `instead` hook, or the original when none remain. */
 export type InsteadHook = (
   args: unknown[],
   callOriginal: (...args: unknown[]) => unknown,
@@ -44,11 +38,7 @@ interface PatchedEntry {
 /** Keys the wrapper sets explicitly instead of copying (or must never copy). */
 const SKIPPED_STATIC_KEYS = new Set<string | symbol>(["length", "name", "prototype", "arguments", "caller"]);
 
-/**
- * Make `wrapper` look like `original`: same name/length/prototype, the same
- * static properties (displayName, defaultProps, ...), the same static
- * inheritance and the original's source from toString().
- */
+/** Copy name, length, prototype, statics and toString() from `original` onto `wrapper`. */
 function mirrorFunction(wrapper: Function, original: Function): void {
   for (const key of ["name", "length"] as const) {
     const descriptor = Object.getOwnPropertyDescriptor(original, key);
@@ -124,11 +114,7 @@ export class Patcher {
     return this.add(owner, target, key, "instead", hook);
   }
 
-  /**
-   * Remove every hook owned by `owner` (or all hooks when omitted).
-   * Restores originals whose hook lists drain. Returns hooks removed.
-   * Never throws.
-   */
+  /** Remove hooks owned by `owner` (all when omitted) and restore drained originals. Never throws. */
   unpatchAll(owner?: PatchOwner): number {
     if (owner !== undefined && (typeof owner !== "string" || owner === "")) {
       this.logger.warn("Patcher.unpatchAll() called with an invalid owner — ignoring.");

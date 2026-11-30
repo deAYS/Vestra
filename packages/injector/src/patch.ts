@@ -95,11 +95,7 @@ export function isInjected(install: DiscordInstall): boolean {
   }
 }
 
-/**
- * Whether any Vestra trace remains: the hook in the archive, or a receipt
- * and backup left behind (e.g. after Discord replaced the archive in place).
- * Status and removal flows use this; inject decisions use `isInjected`.
- */
+/** Hook in the archive, or a leftover receipt and backup. Inject decisions use `isInjected`. */
 export function hasInjectionTraces(install: DiscordInstall): boolean {
   return (
     (readReceipt(install) !== undefined && hasInjectionBackup(install)) ||
@@ -108,10 +104,8 @@ export function hasInjectionTraces(install: DiscordInstall): boolean {
 }
 
 /**
- * Compute the patch plan. Reads the asar's main entry (cheap metadata read).
- * Throws when already injected or the asar is unreadable.
- * The optional `safety` carries test-mode context; in test mode an unsafe
- * target is refused before any planning reads happen.
+ * Plan the patch from the asar's main entry. Throws when already injected or unreadable.
+ * In test mode an unsafe target is refused before any read.
  */
 export function planInject(
   install: DiscordInstall,
@@ -169,11 +163,8 @@ export interface ApplyOptions extends SafetyOptions {
 }
 
 /**
- * Execute an inject plan: backup → unpack → payload → hook → repack.
- * Restores the backup and rethrows when any step fails (never leaves a
- * half-patched asar behind).
- * Test-safety: the Discord-mutation guard runs first, so a test-mode call
- * against a real install (or an unknown location) throws before any write.
+ * Backup, unpack, payload, hook, repack; restores the backup and rethrows on failure.
+ * The mutation guard runs first, so test mode refuses real installs before any write.
  */
 export async function applyInject(
   plan: InjectPlan,
@@ -276,10 +267,8 @@ export async function applyInject(
 }
 
 /**
- * Remove Vestra: restore the backup byte-for-byte, delete the receipt.
- * Throws when no backup exists (nothing to restore).
- * Test-safety: the Discord-mutation guard runs first, so a test-mode call
- * against a real install throws even when the CLI layer is bypassed.
+ * Restore the backup byte-for-byte and delete the receipt; throws without a backup.
+ * The mutation guard runs first, even when the CLI is bypassed.
  */
 export async function uninject(
   install: DiscordInstall,

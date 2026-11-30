@@ -254,19 +254,14 @@ export async function runCli(argv: string[], io?: CliIO): Promise<number> {
         return 2;
       }
       if (command === "status") {
-        // Cheap/general state: injected + registry only, never ASAR bytes.
-        // "installed (not deep-verified)" is deliberately NOT called
-        // "healthy" in the deep sense — only check() verifies integrity.
+        // Shallow state (injected + registry). Only check() verifies the bytes.
         const { statuses, stale } = await installer.status({ channels });
         if (statuses.length === 0) out.log("No Discord installs found.");
         for (const s of statuses) out.log(`${s.installation.channel} ${s.installation.asarPath}: ${s.detail ?? s.health}`);
         for (const p of stale) out.log(`stale record: ${p}`);
         return statuses.every((s) => s.health === "healthy") ? 0 : 1;
       }
-      // Authoritative deep diagnostic: inspects the actual installation
-      // (receipt + backup + asar bytes + staged payload + registry).
-      // Never relies on cached status from the main hook (which emits
-      // console-only drift warnings and performs zero writes).
+      // Deep check of receipt, backup, asar bytes, staged payload and registry.
       const { statuses, stale } = await installer.check({ channels });
       if (statuses.length === 0) out.log("No Discord installs found.");
       for (const s of statuses) out.log(`${s.installation.channel} ${s.installation.asarPath}: ${s.health === "healthy" ? "healthy" : (s.detail ?? s.health)}`);

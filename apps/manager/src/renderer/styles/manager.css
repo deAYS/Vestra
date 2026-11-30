@@ -599,6 +599,43 @@ summary:focus-visible {
   gap: 10px;
 }
 
+.vs-health {
+  max-width: 500px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.vs-health__list {
+  list-style: none;
+  margin: 4px 0 20px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vs-health__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.vs-health__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.vs-health__hint {
+  color: var(--vs-muted);
+  font-size: 12px;
+}
+.vs-health__action {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 /* Footer: Keep Vestra installed toggle, and the update check when no card shows. */
 .vs-footer {
   display: flex;
@@ -752,4 +789,59 @@ summary:focus-visible {
 }
 .vs-update-confirm strong {
   font-size: 15px;
+}
+
+/* Theme links: confirmation for a downloaded theme. */
+.vs-theme-link {
+  max-width: 540px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+.vs-theme-link__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+.vs-theme-link__facts dt {
+  color: var(--vs-muted);
+}
+.vs-theme-link__facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-theme-link__url {
+  display: block;
+  color: var(--vs-muted);
+  font-size: 12px;
+}
+.vs-dialog p.vs-theme-link__note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e6ad834a;
+  border-radius: 8px;
+  color: #f0c9a8;
+  font-size: 13px;
+}
+.vs-theme-link__preview {
+  margin: 0 0 20px;
+  font-size: 13px;
+}
+.vs-theme-link__preview summary {
+  cursor: pointer;
+  color: var(--vs-muted);
+}
+.vs-theme-link__preview pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--vs-border);
+  border-radius: 8px;
+  background: var(--vs-background);
+  font: 12px/1.5 Consolas, "Cascadia Mono", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -1,6 +1,4 @@
-// Installer service tests (programmatic API over the same engine as the CLI).
-// Fixture/temp directories only — never touches real Discord installs.
-// Run with: bun test apps/installer  (also runs under `node --test`)
+// Installer service tests over the CLI's engine. Temp fixtures only.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

@@ -75,12 +75,8 @@ const MISS_RETRY_MAX_MS = 30_000;
 const MISS_COUNT_CHECK_MS = 100;
 
 /**
- * Generic lazy wrapper. A successful `resolve` is kept until `reset()`; a miss
- * (undefined or a throw) is not settled: it is retried once the finder's
- * module count changes (checked at most every 100 ms) or after a delay that
- * starts at 1 s and doubles up to 30 s while nothing new arrives, so a
- * permanent miss does not cost a full module scan on every access. A count
- * change or `reset()` restarts the delay at 1 s. Never throws.
+ * Lazy wrapper. A hit is kept until reset(); a miss retries when the module count
+ * changes, or after a backoff from 1 s doubling to 30 s. Never throws.
  */
 export function defineWrapper<T>(name: string, options: DefineWrapperOptions<T>): DiscordWrapper<T> {
   if (name === "") throw new Error("defineWrapper() requires a non-empty name.");
@@ -149,11 +145,7 @@ export function defineWrapper<T>(name: string, options: DefineWrapperOptions<T>)
   };
 }
 
-/**
- * Extract a module method bound to its owner. Binding matters: Flux store
- * methods read instance state through `this`, which would be lost if the
- * facade called the raw function unbound.
- */
+/** Bind the method to its module: Flux store methods read state through `this`. */
 function method(mod: WebpackExports, key: string): ((...args: unknown[]) => unknown) | undefined {
   const direct = mod[key];
   if (typeof direct === "function") {

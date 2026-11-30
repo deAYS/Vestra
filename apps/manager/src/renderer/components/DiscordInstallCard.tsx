@@ -17,6 +17,8 @@ export interface RowActions {
   onRetry(channel: DiscordChannel): void;
   onRestart(channel: DiscordChannel): void;
   onUninstall(channel: DiscordChannel): void;
+  onClearCache(channel: DiscordChannel): void;
+  onHealthCheck(channel: DiscordChannel): void;
 }
 
 interface Props extends RowActions {
@@ -71,6 +73,21 @@ export function DiscordInstallCard({
         testId: `repair-${channel}`,
         onSelect: () => actions.onRepair(channel),
       });
+  }
+  // Discord tools work with or without Vestra.
+  menu.push(
+    {
+      label: "Clear Discord cache",
+      testId: `clear-cache-${channel}`,
+      onSelect: () => actions.onClearCache(channel),
+    },
+    {
+      label: "Check Discord health",
+      testId: `health-${channel}`,
+      onSelect: () => actions.onHealthCheck(channel),
+    },
+  );
+  if (row.installed) {
     menu.push({
       label: "Uninstall",
       testId: `uninstall-${channel}`,

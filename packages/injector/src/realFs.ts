@@ -15,8 +15,7 @@ let testOverride: RealFs | undefined;
 function tryLoadOriginalFs(): RealFs | undefined {
   try {
     const require = createRequire(import.meta.url);
-    // `original-fs` is provided by Electron at runtime; it is marked external
-    // in bundles and must never become an npm dependency.
+    // `original-fs` comes from Electron at runtime; never add it as an npm dependency.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const original = require("original-fs") as Partial<RealFs>;
     if (original === undefined || original === null) return undefined;
@@ -27,11 +26,7 @@ function tryLoadOriginalFs(): RealFs | undefined {
   }
 }
 
-/**
- * Return the real (unpatched) filesystem implementation.
- * Cached after first resolution. Test overrides (via
- * `__setRealFsForTests`) take precedence.
- */
+/** The unpatched filesystem, cached; `__setRealFsForTests` overrides it. */
 export function getRealFs(): RealFs {
   if (testOverride !== undefined) return testOverride;
   if (cached !== undefined) return cached;

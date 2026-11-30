@@ -8,11 +8,7 @@ import type { WebpackFinder } from "./webpack/index.js";
 
 type Cache = Record<string, unknown>;
 
-/**
- * A fake webpack require whose module cache carries a sentinel module: every
- * full scan reads the sentinel's `exports` exactly once, so `scans()` counts
- * full module-cache scans. Keyed hits and key-count checks never touch it.
- */
+/** Fake require whose sentinel module counts full cache scans via `scans()`. */
 function fakeRequire(): { req: (() => void) & { c: Cache }; c: Cache; scans: () => number } {
   let scans = 0;
   const c: Cache = {};
@@ -62,10 +58,7 @@ async function withStash<T>(req: unknown, fn: () => Promise<T> | T): Promise<T> 
   }
 }
 
-/**
- * A webpack-like chunk array: its own `push` registers factories and runs
- * them into the cache a microtask later (as webpack's chunk promises do).
- */
+/** Chunk array whose `push` runs factories into the cache a microtask later, like webpack. */
 function installChunkArray(c: Cache): { array: unknown[]; pushes: () => number } {
   const g = globalThis as Record<string, unknown>;
   const array: unknown[] = [];

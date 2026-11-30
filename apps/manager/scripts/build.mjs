@@ -17,10 +17,8 @@ await fs.promises.mkdir(path.join(dist, "main"), { recursive: true });
 await fs.promises.mkdir(path.join(dist, "preload"), { recursive: true });
 await fs.promises.mkdir(path.join(dist, "renderer"), { recursive: true });
 
-// NOTE: only "electron" is external. @vestra/* are TypeScript sources —
-// Electron's Node runtime cannot load .ts, so they must be bundled in.
-// `original-fs` is provided by Electron at runtime and must stay external:
-// bundling it would break the unpatched-filesystem bypass.
+// @vestra/* sources must be bundled: Electron's Node cannot load .ts.
+// `original-fs` stays external; bundling it breaks the unpatched-fs bypass.
 await build({
   entryPoints: [path.join(root, "src", "main", "index.ts")],
   bundle: true,
@@ -32,10 +30,8 @@ await build({
   logLevel: "info",
 });
 
-// NOTE: .cjs extension is load-bearing. apps/manager/package.json declares
-// "type": "module", so a CJS bundle emitted as .js is parsed as ESM and
-// crashes before contextBridge runs (verified: "module is not defined in ES
-// module scope"). .cjs is unambiguous CJS under any package type.
+// Must be .cjs: package.json is "type": "module", so a .js CJS bundle fails
+// with "module is not defined in ES module scope" before contextBridge runs.
 await build({
   entryPoints: [path.join(root, "src", "preload", "index.ts")],
   bundle: true,

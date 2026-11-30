@@ -1,10 +1,7 @@
 import { VESTRA_NATIVE_CHANNELS } from "@vestra/shared";
 import { Logger, type ScopedLogger } from "./logger.js";
 
-/**
- * Every channel the renderer may ever request. Nothing else can be invoked.
- * Single source of truth lives in `@vestra/shared` (shared with the injector).
- */
+/** The only channels the renderer may request (defined in `@vestra/shared`). */
 export const NATIVE_CHANNELS = VESTRA_NATIVE_CHANNELS;
 
 export type NativeChannel = (typeof NATIVE_CHANNELS)[number];
@@ -116,9 +113,8 @@ export class NativeBridge {
   }
 
   /**
-   * Wire the native transport. Called once by the injector bootstrap, or with
-   * a fake in tests. Replaces any previous transport. Validates the shape and
-   * throws (TypeError) on misuse — a half-wired bridge is worse than none.
+   * Wire the native transport (injector bootstrap, or a fake in tests).
+   * Throws TypeError on a malformed transport: a half-wired bridge is worse than none.
    */
   connect(transport: NativeTransport): void {
     if (
@@ -153,9 +149,8 @@ export class NativeBridge {
   }
 
   /**
-   * Invoke a gated channel. Throws NativeUnavailableError (disconnected),
-   * NativeDeniedError (not allowlisted/granted/bad args). Transport failures
-   * propagate after logging — the caller explicitly requested an action.
+   * Throws NativeUnavailableError when disconnected, NativeDeniedError when not allowed.
+   * Transport failures are logged and rethrown.
    */
   async invoke(channel: NativeChannel, ...args: unknown[]): Promise<unknown> {
     if (!isChannel(channel)) {

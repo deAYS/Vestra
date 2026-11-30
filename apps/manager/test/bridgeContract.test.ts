@@ -1,6 +1,4 @@
-// Manager security contract (static): narrow preload API, hardened window,
-// main-side purge=false, no Node leakage into the renderer, no CLI
-// subprocess, no duplicated install logic.
+// Manager security contract: narrow preload API, hardened window, no Node in the renderer.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -101,9 +99,7 @@ describe("security boundary", () => {
   });
 
   test("preload ships as .cjs (loadable under type:module)", () => {
-    // Regression: a CJS preload emitted as .js under "type": "module" is
-    // parsed as ESM and dies before contextBridge runs ("module is not
-    // defined in ES module scope"), leaving window.vestraManager undefined.
+    // A CJS preload emitted as .js under "type": "module" dies before contextBridge runs.
     const buildScript = fs.readFileSync(
       path.join(ROOT, "scripts", "build.mjs"),
       "utf8",
@@ -156,6 +152,50 @@ describe("security boundary", () => {
     const preload = codeOnly(read(path.join("preload", "index.ts")));
     for (const name of ["runStatus", "discordRunning", "restartDiscord"])
       assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
+  });
+
+  test("Discord doctor handlers are sender-checked, validated and locked", () => {
+    const bridge = codeOnly(read(path.join("main", "installerBridge.ts")));
+    for (const name of ["clearDiscordCache", "discordHealth"])
+      assert.match(
+        bridge,
+        new RegExp(`handle\\(MANAGER_IPC\\.${name},[^;]*singleChannel\\(raw\\)`),
+        `${name} takes exactly one validated channel`,
+      );
+    // Clearing the cache closes Discord through the lifecycle under the install lock.
+    assert.match(
+      bridge,
+      /handle\(MANAGER_IPC\.clearDiscordCache,[^;]*lifecycle,[^;]*withInstallLock\(/,
+    );
+    const doctor = codeOnly(read(path.join("main", "discordDoctor.ts")));
+    assert.match(doctor, /lifecycle\.runClosed\(/);
+    assert.match(doctor, /deps\.lock\(/);
+    const preload = codeOnly(read(path.join("preload", "index.ts")));
+    for (const name of ["clearDiscordCache", "discordHealth"])
+      assert.ok(preload.includes(`MANAGER_IPC.${name}, args)`), `preload missing ${name}`);
+  });
+
+  test("theme link IPC is sender-checked and only answers by id", () => {
+    const ipc = codeOnly(read(path.join("main", "themeLinkIpc.ts")));
+    const handlers = ipc.match(/ipcMain\.handle\(/g) ?? [];
+    const checks = ipc.match(/if \(!isManagerSender\(event, rendererUrl\)\)/g) ?? [];
+    assert.equal(handlers.length, 2);
+    assert.equal(checks.length, handlers.length, "every theme link handler checks its sender");
+    assert.match(ipc, /handle\(\s*MANAGER_IPC\.themeLinkRespond,\s*\(event, id: unknown, action: unknown\)/);
+    // Registration only for packaged Windows builds, never from tests or dev runs.
+    assert.match(ipc, /!app\.isPackaged \|\|\s*process\.platform !== "win32" \|\|\s*process\.env\["VESTRA_TEST"\] === "1"/);
+    assert.match(ipc, /PORTABLE_EXECUTABLE_FILE/);
+    const nsis = fs.readFileSync(path.join(ROOT, "build", "installer.nsh"), "utf8");
+    assert.match(
+      nsis,
+      /\$\{ifNot\} \$\{isUpdated\}\s+DeleteRegKey HKCU "Software\\Classes\\vestra"\s+\$\{endIf\}/,
+      "a real uninstall removes the link registration; updates keep it",
+    );
+    const preload = codeOnly(read(path.join("preload", "index.ts")));
+    for (const name of ["themeLinkGet", "themeLinkRespond", "themeLinkState"])
+      assert.ok(preload.includes(`MANAGER_IPC.${name}`), `preload missing ${name}`);
+    const shared = codeOnly(read(path.join("shared", "themeLinks.ts")));
+    assert.ok(!/path|dir/i.test(shared.replace(/existingFile|fileName/g, "")), "no paths reach the renderer");
   });
 
   test("shared and renderer code never import from main", () => {

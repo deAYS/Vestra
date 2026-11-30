@@ -25,6 +25,15 @@ try {
       outfile: path.join(fixture, "manager/main/updates.mjs"),
     }),
     build({
+      entryPoints: [path.join(root, "apps/manager/src/main/themeLinkIpc.ts")],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      external: ["electron"],
+      define,
+      outfile: path.join(fixture, "manager/main/themeLinkIpc.mjs"),
+    }),
+    build({
       entryPoints: [path.join(root, "apps/manager/src/main/window.ts")],
       bundle: true,
       platform: "node",

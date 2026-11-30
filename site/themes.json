@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "site": "https://deays.github.io/Vestra/",
+  "themes": [
+    {
+      "id": "liquid-glass",
+      "name": "Liquid Glass",
+      "author": "Vestra",
+      "description": "Pearl light · frosted floating panels",
+      "file": "themes/liquid-glass.theme.css"
+    },
+    {
+      "id": "afterglow",
+      "name": "Afterglow",
+      "author": "Vestra",
+      "description": "Smoked wine · molten copper",
+      "file": "themes/afterglow.theme.css"
+    },
+    {
+      "id": "midnight",
+      "name": "Midnight",
+      "author": "Vestra",
+      "description": "Deep navy · soft ice",
+      "file": "themes/midnight.theme.css"
+    },
+    {
+      "id": "graphite",
+      "name": "Graphite",
+      "author": "Vestra",
+      "description": "Neutral charcoal · silver",
+      "file": "themes/graphite.theme.css"
+    },
+    {
+      "id": "rose",
+      "name": "Rose",
+      "author": "Vestra",
+      "description": "Warm dusk · rose quartz",
+      "file": "themes/rose.theme.css"
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "author": "Vestra",
+      "description": "Forest shadows · mint",
+      "file": "themes/aurora.theme.css"
+    }
+  ]
+}

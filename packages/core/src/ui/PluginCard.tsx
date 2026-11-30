@@ -17,6 +17,10 @@ function errorText(err: unknown): string | undefined {
   return err === undefined ? undefined : formatError(err);
 }
 
+export function pluginDisplayName(name: string): string {
+  return name === "QuickCSS" ? name : name.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
 export function PluginCard({
   entry,
   plugins,
@@ -27,10 +31,8 @@ export function PluginCard({
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const lastError = errorText(plugins.getLastError(definition.name));
-  const displayName =
-    definition.name === "QuickCSS"
-      ? "QuickCSS"
-      : definition.name.replace(/([a-z])([A-Z])/g, "$1 $2");
+  const displayName = pluginDisplayName(definition.name);
+  const heldBySafeMode = enabled && !started && plugins.isSafeMode?.() === true;
 
   const toggle = (): void => {
     setPending(true);
@@ -68,7 +70,13 @@ export function PluginCard({
         <div>
           <strong>{displayName}</strong>
           <small>
-            {started ? "Enabled" : enabled ? "Starting" : "Disabled"}
+            {started
+              ? "Enabled"
+              : heldBySafeMode
+                ? "Paused for safe mode"
+                : enabled
+                  ? "Starting"
+                  : "Disabled"}
           </small>
         </div>
         <input

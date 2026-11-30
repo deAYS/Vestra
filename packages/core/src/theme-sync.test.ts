@@ -16,9 +16,8 @@ async function settle(): Promise<void> {
 }
 
 /**
- * happy-dom holds MutationObserver callbacks through a WeakRef, so under GC
- * pressure (the full suite) its observers stop firing. The fixture installs a
- * deterministic observer instead; `notify()` delivers one mutation batch.
+ * happy-dom holds MutationObserver callbacks via WeakRef, so they stop under GC pressure.
+ * This deterministic observer delivers one batch per `notify()`.
  */
 function installObserver(win: Window): { notify: (target: unknown) => Promise<void> } {
   const live: Array<{ callback: () => void; target: unknown; active: boolean }> = [];

@@ -24,9 +24,8 @@ export interface UpdateContext {
   discovery?: DiscoveryOptions | undefined;
   fetchFn?: FetchFn | undefined;
   /**
-   * Explicit test context (authoritative). `true` enables the test-safety
-   * guards; `false` forces production behavior. When omitted, falls back
-   * to `VESTRA_TEST=1`. Production callers leave this unset.
+   * `true` enables the test-safety guards, `false` forces production behavior.
+   * Unset falls back to `VESTRA_TEST=1`.
    */
   testMode?: boolean | undefined;
   /** Explicitly known fixture roots (allowed test targets / sandbox homes). */
@@ -166,9 +165,8 @@ export async function downloadUpdate(
 }
 
 /**
- * Re-inject touched installs (registry entries below `version`) with the new
- * payload. A failed re-inject rolls that install back to its previous payload
- * version; failures are reported per install, never thrown.
+ * Re-inject installs below `version`. A failed install rolls back to its previous
+ * payload; failures are reported per install, never thrown.
  */
 export async function applyUpdate(ctx: UpdateContext, version: string): Promise<ApplyResult> {
   assertSafeVersion(version);
@@ -185,11 +183,8 @@ export async function applyUpdate(ctx: UpdateContext, version: string): Promise<
   for (const [asarPath, entry] of Object.entries(registry)) {
     if (entry.payloadVersion === version) continue;
     const previous = entry.payloadVersion;
-    // Re-inject with the new payload (force clears any stale state; the
-    // payload is already staged from a verified envelope — no local bundle).
-    // Scoped to this install: a neighbor's failure must never touch others.
-    // Test-safety policy is forwarded so updater apply/rollback cannot
-    // bypass the Discord-mutation guard.
+    // Scoped to this install, and forwards the test-safety policy so apply and
+    // rollback cannot bypass the mutation guard.
     const batch = await installAll(
       {
         homeDir: ctx.homeDir,

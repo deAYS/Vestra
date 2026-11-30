@@ -15,10 +15,8 @@ export function defaultChannel(_devFlag?: boolean): DiscordChannel {
 }
 
 /**
- * Pick the selected installation for a single-channel install action.
- * - Exactly one discovered install => that channel (no guessing).
- * - Multiple => the build default when present, else the first discovered.
- * - None => undefined.
+ * One install: that channel. Several: the build default if present, else the first.
+ * None: undefined.
  */
 export function selectDefaultChannel(
   discovered: readonly DiscordChannel[],

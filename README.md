@@ -9,7 +9,7 @@ Discord, with a separate Manager for installation and repair. **Stable is the de
 
 ![Vestra settings](docs/images/overview-redesign.png)
 
-**Early alpha:** Windows builds are unsigned. Discord updates can require a repair
+**Beta:** Windows builds are unsigned. Discord updates can require a repair
 or compatibility change. A signed public plugin marketplace and npm publication
 are planned; they are not part of this release.
 
@@ -20,6 +20,12 @@ are planned; they are not part of this release.
 3. The Manager closes the selected Discord, installs and verifies Vestra, then reopens Discord. Active calls and streams disconnect during this operation.
 4. Click the floating **Vestra** button or press **Alt+V**.
 5. Pick a theme and enable the plugins you want.
+
+**Windows may show a warning.** The Windows builds are not code-signed yet, so
+Microsoft Defender SmartScreen may say "Windows protected your PC". Click
+**More info**, then **Run anyway**. Every release lists SHA-256 checksums in
+`SHA256SUMS.txt`, and the builds are made by public GitHub Actions workflows
+from this repository.
 
 Desktop settings are saved under `%AppData%\Vestra\settings` for each Discord channel,
 with a last-valid backup. Changes are saved shortly after you stop adjusting, and
@@ -44,7 +50,7 @@ Setup and Portable are supported; Portable replaces its original executable
 and keeps a `.vestra-previous` backup. An interrupted handoff offers to finish
 the Discord update when the new Manager is opened again.
 
-Alpha builds receive newer prereleases as well as stable releases. Stable builds
+Prerelease builds receive newer prereleases as well as stable releases. Stable builds
 skip prereleases. Drafts, incomplete assets and packages without GitHub checksums
 are ignored. An offline or rate-limited check reports an error and can be retried.
 Automatic updating starts with a Manager that includes this feature; earlier
@@ -59,6 +65,13 @@ if Discord's window is not ready yet. The **⋯** menu offers **Repair** and
 **Uninstall**, and **Check for updates** appears when no update card is shown.
 If the Manager detects that Discord replaced its app archive, the row shows
 **Needs repair**.
+
+The **⋯** menu also has Discord tools that work with or without Vestra.
+**Clear Discord cache** closes that Discord, deletes only its Chromium cache
+folders (`Cache`, `Code Cache`, `GPUCache` and the GPU shader caches), shows how
+much space was freed and reopens Discord. Logins, settings and local storage are
+kept. **Check Discord health** is a read-only report: whether Discord is running,
+a pending update, old version folders, free disk space and cache size.
 
 **Keep Vestra installed** is enabled after installation in Windows builds. A local
 recovery process starts at Windows sign-in and patches a new Discord version as
@@ -97,6 +110,18 @@ theme** in its appearance panel to include the current preview. The resulting
 `.vestra-theme.json` contains CSS, appearance choices and an embedded wallpaper.
 Use **Import theme** to bring it into another Vestra library; imported packages
 start disabled so they do not replace the active look. CSS imports still work.
+
+**Open in Vestra.** Theme pages, such as the [website](https://deays.github.io/Vestra/#themes),
+can offer an **Open in Vestra** button. The Manager downloads the theme over HTTPS
+from GitHub Pages or raw GitHub files only, checks it and shows its name, source
+and a CSS preview before saving anything. It accepts `.css` files up to 512 KB and
+`.vestra-theme.json` packages up to 3 MB; from a package it keeps the CSS but not
+the appearance settings or wallpaper (use **Import theme** for those). The theme is
+saved as a new file in `%AppData%\Vestra\themes` and never replaces an existing
+file. In Discord, click **Refresh files** under Themes and turn it on. Setup and
+Portable builds register these links for your Windows user when the Manager opens,
+so open the Manager once after installing or moving it. Uninstalling Setup removes
+the registration.
 
 **Your own atmosphere.** Select a theme, then use its appearance panel to adjust
 opacity, glass blur, background saturation and brightness, or corner radius.
@@ -163,6 +188,13 @@ persist locally. Each plugin has **Configure**, including an optional enable/dis
 shortcut. Image zoom, copy modifiers, timestamp formatting, message spacing and
 Focus Mode have dedicated controls. Conflicting Vestra shortcuts are rejected.
 The usage table shows the default bindings.
+
+**When something breaks.** Open **Troubleshoot** to reload Discord once in safe
+mode: plugins stay paused for that session while your theme, QuickCSS and plugin
+choices stay as they are. Vestra also offers safe mode when a plugin fails to
+start. The culprit finder turns off half of your plugins, asks you to reload and
+say whether the problem is gone, and repeats until one plugin is left. Cancel at
+any step to get your plugins back.
 
 ### Local files
 
