@@ -23,6 +23,9 @@ export const MANAGER_IPC = {
   discordRunning: "vestra-manager:discord-running",
   clearDiscordCache: "vestra-manager:clear-discord-cache",
   discordHealth: "vestra-manager:discord-health",
+  themeLinkGet: "vestra-manager:theme-link-get",
+  themeLinkRespond: "vestra-manager:theme-link-respond",
+  themeLinkState: "vestra-manager:theme-link-state",
 } as const;
 
 export type ManagerWindowAction = "minimize" | "toggle-maximize" | "close";

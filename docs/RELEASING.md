@@ -37,6 +37,14 @@ Preview it with `bun run site:preview`, then open
 `http://127.0.0.1:4180/Vestra/`. All assets use relative paths so the project
 subdirectory works. The page uses no remote fonts, analytics or third-party scripts.
 
+`site/themes.json` lists the themes that get an **Open in Vestra** button. The build
+fails if an entry's file is not part of the built site, then adds each file's
+SHA-256 and size to the published manifest, and the published link pins that
+checksum. A local preview links to the published copy without a checksum because
+the Manager only accepts `https:` sources. After packaging, open the Manager once,
+then click **Open in Vestra** on the website: the Manager should show the
+confirmation, and **Refresh files** in Discord should list the theme.
+
 For `deAYS/Vestra`, enable **Settings → Pages → Build and deployment → Source →
 GitHub Actions**. The `Publish website` workflow builds the site and deploys it
 through the `github-pages` environment after relevant pushes to `main` or manual
@@ -45,6 +53,7 @@ dispatch. Its target URL is `https://deays.github.io/Vestra/`.
 See [GitHub's custom Pages workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 for the required Pages/OIDC permissions and deployment environment.
 
-For a fork, update the repository links, canonical/social URLs and Pages target.
+For a fork, update the repository links, canonical/social URLs and Pages target,
+`site` in `site/themes.json` and `THEME_SOURCE_HOSTS` in `apps/manager/src/main/themeLinks.ts`.
 The CI workflow only verifies and uploads build artifacts. The release workflow
 creates drafts; the Pages workflow publishes the website when enabled.
