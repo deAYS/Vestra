@@ -108,6 +108,20 @@ describe("link parsing", () => {
       });
     });
 
+  test("every website gallery entry builds a link this Manager accepts", () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(import.meta.dirname, "..", "..", "..", "site", "themes.json"), "utf8"),
+    ) as { site: string; themes: Array<{ file: string }> };
+    assert.ok(manifest.themes.length > 0);
+    for (const entry of manifest.themes) {
+      const source = new URL(entry.file, manifest.site).href;
+      const parsed = parseThemeLink(
+        `vestra://theme/install?v=1&url=${encodeURIComponent(source)}&sha256=${"0".repeat(64)}`,
+      );
+      assert.equal(parsed.source.href, source);
+    }
+  });
+
   test("the allowlist can be narrowed or widened by the caller", () => {
     assert.throws(() => validateSourceUrl(PAGES, ["raw.githubusercontent.com"]));
     assert.equal(validateSourceUrl("https://example.org/x.css", ["example.org"]).format, "css");
