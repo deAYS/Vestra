@@ -50,10 +50,56 @@ const result = await build({
 const { THEME_LIBRARY } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`
 );
+// Theme cards on the page use the colours read from each theme's own CSS.
+function themeColors(id, css) {
+  const read = (name) => {
+    const values = [
+      ...css.matchAll(
+        new RegExp(`(?<![\\w-])--${name}:\\s*([^;]+?)\\s*(?:!important)?\\s*;`, "g"),
+      ),
+    ];
+    const value = values.at(-1)?.[1];
+    if (!value || !/^[#\w\s.,%()-]+$/.test(value))
+      throw new Error(`${id}.theme.css: no usable --${name}`);
+    return value;
+  };
+  const glass = read("vestra-theme-base") === "transparent";
+  const pane = glass ? read("glass-pane") : "";
+  return {
+    // Liquid Glass panes float over its wallpaper; sizes become relative to the card.
+    frame: glass
+      ? read("vestra-wallpaper").replace(/(\d+(?:\.\d+)?)v[wh]\b/g, "$1%")
+      : read("vestra-theme-base"),
+    rail: glass ? pane : read("vestra-theme-base"),
+    side: glass ? pane : read("vestra-theme-side"),
+    chat: glass ? pane : read("vestra-theme-chat"),
+    input: read("vestra-theme-input"),
+    float: read("background-floating"),
+    brand: read("brand-500"),
+    text: read("header-primary"),
+    muted: read("text-muted"),
+    ...(glass
+      ? { edge: read("glass-edge"), gap: "2cqw", radius: "3cqw" }
+      : {}),
+  };
+}
+let themeStyles = "";
 for (const theme of THEME_LIBRARY) {
   const id = theme.name.replace("Vestra ", "").toLowerCase().replace(/\s+/g, "-");
   await fs.writeFile(path.join(out, "themes", `${id}.theme.css`), theme.css);
+  const vars = Object.entries(themeColors(id, theme.css))
+    .map(([key, value]) => `--t-${key}:${value}`)
+    .join(";");
+  themeStyles += `.theme-card[data-theme="${id}"]{${vars}}`;
 }
+const page = await fs.readFile(path.join(out, "index.html"), "utf8");
+const styled = page.replace(
+  '<style id="theme-colors"></style>',
+  `<style id="theme-colors">${themeStyles}</style>`,
+);
+if (styled === page)
+  throw new Error('site/index.html: <style id="theme-colors"></style> is missing');
+await fs.writeFile(path.join(out, "index.html"), styled);
 // The gallery manifest drives "Open in Vestra"; each link pins the file's SHA-256.
 const manifest = JSON.parse(
   await fs.readFile(path.join(root, "site/themes.json"), "utf8"),
