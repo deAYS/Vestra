@@ -21,6 +21,12 @@ are planned; they are not part of this release.
 4. Click the floating **Vestra** button or press **Ctrl+Shift+V**.
 5. Pick a theme and enable the plugins you want.
 
+**Windows may show a warning.** The Windows builds are not code-signed yet, so
+Microsoft Defender SmartScreen may say "Windows protected your PC". Click
+**More info**, then **Run anyway**. Every release lists SHA-256 checksums in
+`SHA256SUMS.txt`, and the builds are made by public GitHub Actions workflows
+from this repository.
+
 Desktop settings are saved under `%AppData%\Vestra\settings` for each Discord channel,
 with a last-valid backup. Changes are saved shortly after you stop adjusting, and
 any pending change is written when Discord closes. Clearing Discord storage does
