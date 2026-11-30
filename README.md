@@ -107,7 +107,7 @@ the appearance settings or wallpaper (use **Import theme** for those). The theme
 saved as a new file in `%AppData%\Vestra\themes` and never replaces an existing
 file. In Discord, click **Refresh files** under Themes and turn it on. Setup and
 Portable builds register these links for your Windows user when the Manager opens,
-so open the Manager once after installing or moving it.
+so open the Manager once after installing or moving it. Uninstalling Setup removes\nthe registration.
 
 **Your own atmosphere.** Select a theme, then use its appearance panel to adjust
 opacity, glass blur, background saturation and brightness, or corner radius.
