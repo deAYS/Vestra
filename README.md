@@ -21,6 +21,12 @@ are planned; they are not part of this release.
 4. Click the floating **Vestra** button or press **Ctrl+Shift+V**.
 5. Pick a theme and enable the plugins you want.
 
+**Windows may show a warning.** The Windows builds are not code-signed yet, so
+Microsoft Defender SmartScreen may say "Windows protected your PC". Click
+**More info**, then **Run anyway**. Every release lists SHA-256 checksums in
+`SHA256SUMS.txt`, and the builds are made by public GitHub Actions workflows
+from this repository.
+
 Desktop settings are saved under `%AppData%\Vestra\settings` for each Discord channel,
 with a last-valid backup. Changes are saved shortly after you stop adjusting, and
 any pending change is written when Discord closes. Clearing Discord storage does
@@ -114,7 +120,8 @@ the appearance settings or wallpaper (use **Import theme** for those). The theme
 saved as a new file in `%AppData%\Vestra\themes` and never replaces an existing
 file. In Discord, click **Refresh files** under Themes and turn it on. Setup and
 Portable builds register these links for your Windows user when the Manager opens,
-so open the Manager once after installing or moving it. Uninstalling Setup removes\nthe registration.
+so open the Manager once after installing or moving it. Uninstalling Setup removes
+the registration.
 
 **Your own atmosphere.** Select a theme, then use its appearance panel to adjust
 opacity, glass blur, background saturation and brightness, or corner radius.
