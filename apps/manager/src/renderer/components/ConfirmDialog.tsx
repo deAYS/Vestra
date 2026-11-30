@@ -38,6 +38,14 @@ function copyFor(kind: ConfirmKind, name: string) {
         testId: "confirm-continue",
         variant: "primary",
       };
+    case "clear-cache":
+      return {
+        title: `Clear the cache for ${name}?`,
+        body: `${RESTART_WARNING} You stay logged in.`,
+        action: "Clear and restart",
+        testId: "confirm-continue",
+        variant: "primary",
+      };
   }
 }
 

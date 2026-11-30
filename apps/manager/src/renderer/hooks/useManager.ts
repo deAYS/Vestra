@@ -19,12 +19,18 @@ import type {
   InstallStatus,
   RunStatusMap,
 } from "../../shared/types.js";
+import { clearCacheNotice } from "../../shared/doctor.js";
 import { managerApi } from "../types.js";
 
-export type OperationKind = "install" | "repair" | "uninstall" | "restart";
+export type OperationKind =
+  | "install"
+  | "repair"
+  | "uninstall"
+  | "restart"
+  | "clear-cache";
 
-/** Operations that ask first: uninstall always, install/repair only while Discord runs. */
-export type ConfirmKind = "install" | "repair" | "uninstall";
+/** Operations that ask first: uninstall always, the others only while Discord runs. */
+export type ConfirmKind = "install" | "repair" | "uninstall" | "clear-cache";
 
 export interface OperationError {
   code: InstallerErrorCode | string | undefined;
@@ -55,6 +61,7 @@ export interface ManagerState {
   repair(channel: DiscordChannel): Promise<void>;
   restart(channel: DiscordChannel): Promise<void>;
   retry(channel: DiscordChannel): Promise<void>;
+  clearCache(channel: DiscordChannel): Promise<void>;
   requestUninstall(channel: DiscordChannel): void;
   cancelConfirm(): void;
   confirmNow(): Promise<void>;
@@ -96,9 +103,14 @@ function phaseText(event: InstallerProgressEvent): string {
 const OPERATIONS: Record<
   OperationKind,
   {
-    flow: (service: ServiceLike, channel: DiscordChannel) => Promise<FlowOk | FlowErr>;
+    flow: (
+      service: ServiceLike,
+      channel: DiscordChannel,
+    ) => Promise<(FlowOk & { notice?: string }) | FlowErr>;
     success: string;
     failure: string;
+    /** Shown while running when the operation reports no progress phases. */
+    working?: string;
   }
 > = {
   install: {
@@ -128,6 +140,15 @@ const OPERATIONS: Record<
     flow: runUninstallFlow,
     success: "Vestra was removed.",
     failure: "Uninstall failed.",
+  },
+  "clear-cache": {
+    flow: async (_service, channel) => {
+      const result = await managerApi().clearDiscordCache({ channels: [channel] });
+      return { ok: true, notice: clearCacheNotice(result) };
+    },
+    success: "Discord's cache was cleared.",
+    failure: "Clearing the cache failed.",
+    working: "Clearing Discord cache…",
   },
 };
 
@@ -433,7 +454,9 @@ export function useManager(): ManagerState {
         if (!mounted.current) return;
         await finishMutation(channel);
         if (result.ok) {
-          setNotice(composeNotice(operation.success, result.warning));
+          setNotice(
+            result.notice ?? composeNotice(operation.success, result.warning),
+          );
         } else {
           setError({
             code: result.code,
@@ -457,7 +480,10 @@ export function useManager(): ManagerState {
 
   /** Install/Repair warn first only when that Discord is open (it will restart). */
   const closeAndRun = useCallback(
-    async (channel: DiscordChannel, kind: "install" | "repair"): Promise<void> => {
+    async (
+      channel: DiscordChannel,
+      kind: "install" | "repair" | "clear-cache",
+    ): Promise<void> => {
       if (busy.current) return;
       busy.current = true;
       setActiveOp({ channel, kind });
@@ -487,6 +513,11 @@ export function useManager(): ManagerState {
   );
   const repair = useCallback(
     (channel: DiscordChannel) => closeAndRun(channel, "repair"),
+    [closeAndRun],
+  );
+
+  const clearCache = useCallback(
+    (channel: DiscordChannel) => closeAndRun(channel, "clear-cache"),
     [closeAndRun],
   );
 
@@ -541,7 +572,12 @@ export function useManager(): ManagerState {
     run,
     activeOp,
     progress,
-    progressText: progress === null ? null : phaseText(progress),
+    progressText:
+      progress !== null
+        ? phaseText(progress)
+        : activeOp !== null
+          ? (OPERATIONS[activeOp.kind].working ?? null)
+          : null,
     error,
     errorChannel,
     discoveryError,
@@ -552,6 +588,7 @@ export function useManager(): ManagerState {
     repair,
     restart,
     retry,
+    clearCache,
     requestUninstall,
     cancelConfirm,
     confirmNow,

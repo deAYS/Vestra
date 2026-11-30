@@ -599,6 +599,43 @@ summary:focus-visible {
   gap: 10px;
 }
 
+.vs-health {
+  max-width: 500px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.vs-health__list {
+  list-style: none;
+  margin: 4px 0 20px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vs-health__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.vs-health__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.vs-health__hint {
+  color: var(--vs-muted);
+  font-size: 12px;
+}
+.vs-health__action {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 /* Footer: Keep Vestra installed toggle, and the update check when no card shows. */
 .vs-footer {
   display: flex;
