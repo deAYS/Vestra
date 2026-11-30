@@ -60,6 +60,13 @@ if Discord's window is not ready yet. The **⋯** menu offers **Repair** and
 If the Manager detects that Discord replaced its app archive, the row shows
 **Needs repair**.
 
+The **⋯** menu also has Discord tools that work with or without Vestra.
+**Clear Discord cache** closes that Discord, deletes only its Chromium cache
+folders (`Cache`, `Code Cache`, `GPUCache` and the GPU shader caches), shows how
+much space was freed and reopens Discord. Logins, settings and local storage are
+kept. **Check Discord health** is a read-only report: whether Discord is running,
+a pending update, old version folders, free disk space and cache size.
+
 **Keep Vestra installed** is enabled after installation in Windows builds. A local
 recovery process starts at Windows sign-in and patches a new Discord version as
 soon as Discord's updater finishes staging it, while the old version keeps running,
