@@ -1,4 +1,6 @@
 export type ThemeLinkFormat = "css" | "package";
+/** What a package brings besides its CSS. */
+export type ThemeAppearance = "none" | "settings" | "wallpaper";
 
 /** What the confirmation shows; the renderer never receives a path or sends content back. */
 export interface ThemeOffer {
@@ -12,7 +14,7 @@ export interface ThemeOffer {
   preview: string;
   previewTruncated: boolean;
   remoteResources: number;
-  droppedCustomization: boolean;
+  appearance: ThemeAppearance;
   existingFile?: string;
 }
 

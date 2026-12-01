@@ -7,7 +7,9 @@ import type {
 import { managerApi } from "../types.js";
 
 function formatSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 const REFRESH_HINT =
@@ -28,17 +30,21 @@ function OfferDetails({ offer }: { offer: ThemeOffer }): JSX.Element {
         <dd>
           {offer.fileName} · {formatSize(offer.bytes)}
         </dd>
+        {offer.appearance !== "none" ? (
+          <>
+            <dt>Includes</dt>
+            <dd data-testid="theme-link-appearance">
+              {offer.appearance === "wallpaper"
+                ? "CSS, appearance settings and wallpaper"
+                : "CSS and appearance settings"}
+            </dd>
+          </>
+        ) : null}
       </dl>
       {offer.remoteResources > 0 ? (
         <p className="vs-theme-link__note" data-testid="theme-link-remote">
           This theme loads {offer.remoteResources} resource
           {offer.remoteResources === 1 ? "" : "s"} from other websites when it is turned on.
-        </p>
-      ) : null}
-      {offer.droppedCustomization ? (
-        <p className="vs-theme-link__note" data-testid="theme-link-dropped">
-          Appearance settings and wallpaper from this package are not included.
-          To keep them, download the file and use Import theme in Vestra.
         </p>
       ) : null}
       <details className="vs-theme-link__preview">

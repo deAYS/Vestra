@@ -115,10 +115,11 @@ start disabled so they do not replace the active look. CSS imports still work.
 can offer an **Open in Vestra** button. The Manager downloads the theme over HTTPS
 from GitHub Pages or raw GitHub files only, checks it and shows its name, source
 and a CSS preview before saving anything. It accepts `.css` files up to 512 KB and
-`.vestra-theme.json` packages up to 3 MB; from a package it keeps the CSS but not
-the appearance settings or wallpaper (use **Import theme** for those). The theme is
-saved as a new file in `%AppData%\Vestra\themes` and never replaces an existing
-file. In Discord, click **Refresh files** under Themes and turn it on. Setup and
+`.vestra-theme.json` packages up to 3 MB, checked with the same rules as **Import
+theme**; a package is saved as it is, so its appearance settings and wallpaper come
+along. The theme is saved as a new file in `%AppData%\Vestra\themes` and never
+replaces an existing file. In Discord, click **Refresh files** under Themes and
+turn it on. Setup and
 Portable builds register these links for your Windows user when the Manager opens,
 so open the Manager once after installing or moving it. Uninstalling Setup removes
 the registration.
@@ -206,10 +207,14 @@ Vestra's own interface loads. A plugin that takes longer than 15 seconds to star
 stays enabled, shows an error on its card and is retried at the next launch. A
 local or store plugin that reuses a built-in plugin's name is skipped.
 
-**Themes → Open theme folder** opens `%AppData%\Vestra\themes`. Add `.css` files,
-then click **Refresh files**. Changes to existing files preserve their selection;
-missing files keep their saved CSS and show a file-unavailable label, and such a
-theme can be removed. Import CSS copies the file into this folder
+**Themes → Open theme folder** opens `%AppData%\Vestra\themes`. Add `.css` files
+or `.vestra-theme.json` packages (up to 3 MB), then click **Refresh files**. A
+package brings its CSS, appearance settings and wallpaper, checked like **Import
+theme**, and starts turned off; later edits to the file update its CSS while
+appearance changes made in Vestra are kept. A package that isn't valid is skipped
+and named in an error. Changes to existing files preserve their selection;
+missing or unreadable files keep their saved copy and show a file-unavailable
+label, and such a theme can be removed. Import CSS copies the file into this folder
 without overwriting an existing file. **Save file** exports a library theme there.
 Removing a file-backed theme moves its file to the system Trash.
 

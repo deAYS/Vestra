@@ -14,14 +14,22 @@ export function buildAddonsSource(): string {
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Addon folders must be real directories");
     return root;
   }
+  // Theme packages carry an embedded wallpaper, so they get the Import theme size cap.
+  const ADDON_FILES = {
+    themes: [[".css", 512000], [".vestra-theme.json", 3000000]],
+    plugins: [[".plugin.js", 4000000]],
+  };
+  function themeFileName(name) {
+    return validAddonName(name, ".css") || validAddonName(name, ".vestra-theme.json");
+  }
   async function readAddonFiles(kind) {
     const root = await addonFolder(kind);
-    const extension = kind === "themes" ? ".css" : ".plugin.js";
-    const limit = kind === "themes" ? 512000 : 4000000;
     const entries = await fs.promises.readdir(root, { withFileTypes: true });
     const result = [];
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 256)) {
-      if (!entry.isFile() || !validAddonName(entry.name, extension)) continue;
+      const type = entry.isFile() ? ADDON_FILES[kind].find(([extension]) => validAddonName(entry.name, extension)) : undefined;
+      if (!type) continue;
+      const limit = type[1];
       try {
         const file = path.join(root, entry.name);
         const info = await fs.promises.lstat(file);
@@ -45,7 +53,7 @@ export function buildAddonsSource(): string {
     throw new Error("Too many theme files with this name");
   }
   async function removeThemeFile(filename) {
-    if (!validAddonName(filename, ".css")) throw new TypeError("Invalid theme filename");
+    if (!themeFileName(filename)) throw new TypeError("Invalid theme filename");
     const file = path.join(await addonFolder("themes"), filename);
     let info;
     try { info = await fs.promises.lstat(file); }

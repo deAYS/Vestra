@@ -19,6 +19,8 @@ import {
 import { ThemeLinkController } from "../src/main/themeLinkController.js";
 import type { ThemeLinkState } from "../src/shared/themeLinks.js";
 import { exportThemePackage } from "../../../packages/core/src/themeTransfer.js";
+import { SettingsStore } from "../../../packages/core/src/api/settings.js";
+import { refreshLocalThemes } from "../../../packages/core/src/themes.js";
 
 const PAGES = "https://deays.github.io/Vestra/themes/midnight.theme.css";
 const link = (url: string, extra = ""): string =>
@@ -256,7 +258,7 @@ describe("validation before writing", () => {
   const pkgUrl = "https://raw.githubusercontent.com/a/b/main/glow.vestra-theme.json";
   const pkg = parseThemeLink(link(pkgUrl));
 
-  test("accepts what Vestra exports and drops the appearance settings", () => {
+  test("keeps what Vestra exports unchanged, appearance included", () => {
     const exported = exportThemePackage({
       id: "theme-1",
       name: "Glow */ @name Evil\n",
@@ -268,10 +270,32 @@ describe("validation before writing", () => {
     const prepared = prepareTheme(bytes(exported), pkg, pkg.source);
     assert.equal(prepared.format, "package");
     assert.equal(prepared.name, "Glow / @name Evil");
-    assert.ok(prepared.content.startsWith("/**\n * @name Glow / @name Evil\n * @author Ana\n */\n"));
-    assert.ok(prepared.content.endsWith("body{color:red}"));
-    assert.equal(prepared.droppedCustomization, true);
-    assert.equal(prepared.fileName, "Glow - @name Evil.theme.css");
+    assert.equal(prepared.content, exported, "the package is saved as downloaded");
+    assert.equal(prepared.css, "body{color:red}", "the preview shows its CSS");
+    assert.equal(prepared.appearance, "settings");
+    assert.equal(prepared.fileName, "Glow - @name Evil.vestra-theme.json");
+  });
+
+  test("reports a package's wallpaper and counts a linked one as a remote resource", () => {
+    const withImage = (backgroundImage: string): string =>
+      JSON.stringify({
+        format: "vestra-theme",
+        version: 1,
+        theme: { name: "Wall", author: "Ana", css: "a{}", customization: { backgroundImage } },
+      });
+    const embedded = prepareTheme(bytes(withImage("data:image/png;base64,aGVsbG8=")), pkg, pkg.source);
+    assert.equal(embedded.appearance, "wallpaper");
+    assert.equal(embedded.remoteResources, 0);
+    const linked = prepareTheme(bytes(withImage("https://images.example/wall.png")), pkg, pkg.source);
+    assert.equal(linked.appearance, "wallpaper");
+    assert.equal(linked.remoteResources, 1);
+    const plain = JSON.stringify({ format: "vestra-theme", version: 1, theme: { name: "P", author: "", css: "a{}" } });
+    assert.equal(prepareTheme(bytes(plain), pkg, pkg.source).appearance, "none");
+    assert.throws(
+      () => prepareTheme(bytes(withImage("javascript:alert(1)")), pkg, pkg.source),
+      /not a supported/,
+      "the same appearance rules as Import theme",
+    );
   });
 
   test("rejects malformed packages", () => {
@@ -286,8 +310,10 @@ describe("validation before writing", () => {
       [],
     ])
       assert.throws(() => prepareTheme(bytes(JSON.stringify(bad)), pkg, pkg.source), /not a supported/);
-    const wide = { ...valid, theme: { ...valid.theme, css: "界".repeat(200_000) } };
-    assert.throws(() => prepareTheme(bytes(JSON.stringify(wide)), pkg, pkg.source), /larger than 512 KB/);
+    const long = { ...valid, theme: { ...valid.theme, css: "a".repeat(512_001) } };
+    assert.throws(() => prepareTheme(bytes(JSON.stringify(long)), pkg, pkg.source), /not a supported/);
+    const oversized = new Uint8Array(3_000_001).fill(0x20);
+    assert.throws(() => prepareTheme(oversized, pkg, pkg.source), /larger than 3 MB/);
   });
 
   test("file names cannot escape the theme folder", () => {
@@ -304,6 +330,9 @@ describe("validation before writing", () => {
     ] as const)
       assert.equal(safeThemeFileName(input), expected, input);
     assert.ok(safeThemeFileName("x".repeat(500)).length <= 94);
+    assert.equal(safeThemeFileName("../Glow", ".vestra-theme.json"), "Glow.vestra-theme.json");
+    assert.equal(safeThemeFileName("CON", ".vestra-theme.json"), "theme-CON.vestra-theme.json");
+    assert.equal(safeThemeFileName("...", ".vestra-theme.json"), "theme.vestra-theme.json");
     const encoded = parseThemeLink(
       link("https://raw.githubusercontent.com/a/b/..%2F..%2F..%2Fevil.css"),
     );
@@ -338,6 +367,57 @@ describe("writing into the theme folder", () => {
     const result = await installThemeFile(dir, { fileName: "glow.css", content: "same{}" });
     assert.deepEqual(result, { fileName: "mine.css", status: "already-installed" });
     assert.deepEqual(fs.readdirSync(dir), ["mine.css"]);
+  });
+
+  const pkgText = JSON.stringify({
+    format: "vestra-theme",
+    version: 1,
+    theme: { name: "Glow", author: "Ana", css: "a{}", customization: { blur: 4 } },
+  });
+
+  test("saves a package unchanged as .vestra-theme.json and never overwrites", async () => {
+    const dir = tempThemes();
+    fs.mkdirSync(dir, { recursive: true });
+    const other = pkgText.replace("a{}", "b{}");
+    fs.writeFileSync(path.join(dir, "Glow.vestra-theme.json"), other);
+    const result = await installThemeFile(dir, { fileName: "Glow.vestra-theme.json", content: pkgText });
+    assert.deepEqual(result, { fileName: "Glow-1.vestra-theme.json", status: "installed" });
+    assert.equal(fs.readFileSync(path.join(dir, "Glow-1.vestra-theme.json"), "utf8"), pkgText);
+    assert.equal(fs.readFileSync(path.join(dir, "Glow.vestra-theme.json"), "utf8"), other);
+    assert.deepEqual(
+      await installThemeFile(dir, { fileName: "Again.vestra-theme.json", content: pkgText }),
+      { fileName: "Glow-1.vestra-theme.json", status: "already-installed" },
+    );
+  });
+
+  test("checks a package again before writing it", async () => {
+    const dir = tempThemes();
+    for (const content of ["{", JSON.stringify({ format: "vestra-theme", version: 1, theme: {} })])
+      await assert.rejects(
+        installThemeFile(dir, { fileName: "bad.vestra-theme.json", content }),
+        ThemeLinkError,
+      );
+    await assert.rejects(
+      installThemeFile(dir, { fileName: "big.vestra-theme.json", content: " ".repeat(3_000_001) }),
+      /larger than 3 MB/,
+    );
+    await assert.rejects(
+      installThemeFile(dir, { fileName: "big.css", content: " ".repeat(MAX_CSS_BYTES + 1) }),
+      /larger than 512 KB/,
+    );
+    assert.equal(fs.existsSync(dir), false, "nothing was written");
+  });
+
+  test("packages and CSS files share the 32-theme folder limit", async () => {
+    const dir = tempThemes();
+    fs.mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < 16; i++) fs.writeFileSync(path.join(dir, `t${i}.css`), `t${i}{}`);
+    for (let i = 0; i < 16; i++)
+      fs.writeFileSync(path.join(dir, `p${i}.vestra-theme.json`), pkgText.replace("a{}", `p${i}{}`));
+    await assert.rejects(
+      installThemeFile(dir, { fileName: "Glow.vestra-theme.json", content: pkgText }),
+      /32 themes/,
+    );
   });
 
   test("refuses unsafe names and a full folder", async () => {
@@ -386,6 +466,37 @@ describe("controller", () => {
     );
     await controller.respond(state.id, "dismiss");
     assert.equal(controller.current(), null);
+  });
+
+  test("a linked package lands in the folder as is and Vestra imports its appearance", async () => {
+    const url = "https://raw.githubusercontent.com/a/b/main/glow.vestra-theme.json";
+    const wallpaper = "data:image/png;base64,aGVsbG8=";
+    const text = JSON.stringify({
+      format: "vestra-theme",
+      version: 1,
+      theme: { name: "Glow", author: "Ana", css: "body{color:red}", customization: { blur: 9, backgroundImage: wallpaper } },
+    });
+    const { controller, themesDir } = setup({ [url]: () => respond(text) });
+    await controller.open(link(url));
+    const state = controller.current();
+    assert.ok(state?.phase === "confirm");
+    assert.equal(state.offer.fileName, "Glow.vestra-theme.json");
+    assert.equal(state.offer.appearance, "wallpaper");
+    assert.equal(state.offer.preview, "body{color:red}");
+    const done = await controller.respond(state.id, "install");
+    assert.ok(done?.phase === "installed");
+    const saved = fs.readFileSync(path.join(themesDir, done.fileName), "utf8");
+    assert.equal(saved, text);
+
+    const settings = new SettingsStore();
+    await refreshLocalThemes(settings, {
+      readThemeFiles: async () => [{ filename: done.fileName, source: saved }],
+    });
+    const [theme] = settings.getThemes();
+    assert.equal(theme?.css, "body{color:red}");
+    assert.equal(theme?.enabled, false);
+    assert.equal(theme?.customization?.blur, 9);
+    assert.equal(theme?.customization?.backgroundImage, wallpaper);
   });
 
   test("a second link for the same theme is offered as already installed", async () => {

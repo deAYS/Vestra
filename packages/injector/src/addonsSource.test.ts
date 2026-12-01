@@ -102,6 +102,41 @@ test("local discovery reads flat plugin builds and CSS, ignoring directories, hi
   }
 });
 
+test("the theme folder also reads .vestra-theme.json packages up to 3 MB, next to CSS", async () => {
+  const f = await fixture();
+  try {
+    const themes = await f.api.addonFolder("themes");
+    const pkg = JSON.stringify({ format: "vestra-theme", version: 1, theme: { name: "Glow", author: "Ana", css: "a{}" } });
+    await fs.writeFile(path.join(themes, "Glow.vestra-theme.json"), pkg);
+    await fs.writeFile(path.join(themes, "Aurora.theme.css"), "a{}");
+    // Larger than any CSS theme but within the package cap.
+    const wallpaper = `{"pad":"${"x".repeat(2_900_000)}"}`;
+    await fs.writeFile(path.join(themes, "Wallpaper.vestra-theme.json"), wallpaper);
+    await fs.writeFile(path.join(themes, "Huge.vestra-theme.json"), "x".repeat(3_000_001));
+    await fs.writeFile(path.join(themes, "Huge.css"), "x".repeat(512_001));
+    await fs.writeFile(path.join(themes, "notes.json"), "{}");
+    await fs.writeFile(path.join(themes, ".vestra-theme.json"), "{}");
+    const files = Array.from(await f.api.readAddonFiles("themes"));
+    assert.deepEqual(
+      files.map((file) => file.filename),
+      ["Aurora.theme.css", "Glow.vestra-theme.json", "Wallpaper.vestra-theme.json"],
+    );
+    assert.equal(files[1]?.source, pkg, "the package is passed on unchanged");
+    assert.equal(files[2]?.source.length, wallpaper.length);
+    assert.deepEqual(
+      Array.from(await f.api.readAddonFiles("plugins"), (file) => file.filename),
+      [],
+      "packages are never read as plugins",
+    );
+    await f.api.removeThemeFile("Glow.vestra-theme.json");
+    assert.equal(await fs.readFile(path.join(f.root, "Trash/Glow.vestra-theme.json"), "utf8"), pkg);
+    await assert.rejects(() => f.api.removeThemeFile("notes.json"), /Invalid/);
+    await assert.rejects(() => f.api.writeThemeFile("Glow.vestra-theme.json", "a{}"), /Invalid/);
+  } finally {
+    await f.cleanup();
+  }
+});
+
 test("theme imports preserve existing files and reject paths, invalid content and byte-limit bypasses", async () => {
   const f = await fixture();
   try {

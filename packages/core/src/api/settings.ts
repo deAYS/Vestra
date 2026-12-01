@@ -1,6 +1,11 @@
 import { VESTRA_STORAGE_KEY } from "@vestra/shared";
 import { z } from "zod";
 import { Logger, type ScopedLogger } from "./logger.js";
+import {
+  THEME_PACKAGE_EXTENSION,
+  ThemeCustomizationSchema,
+  type ThemeCustomization,
+} from "../themePackage.js";
 
 export const PluginSettingsEntrySchema = z.object({
   enabled: z.boolean(),
@@ -16,45 +21,7 @@ export const CustomCssSchema = z.object({
 
 export type CustomCss = z.infer<typeof CustomCssSchema>;
 
-export const ThemeCustomizationSchema = z.object({
-  surfaceOverrides: z.boolean().default(true),
-  opacity: z.number().min(0).max(100).default(28),
-  blur: z.number().min(0).max(48).default(26),
-  saturation: z.number().min(0).max(200).default(125),
-  brightness: z.number().min(0).max(120).default(100),
-  radius: z.number().min(0).max(30).default(22),
-  homeOpacity: z.number().min(0).max(100).default(55),
-  popupOpacity: z.number().min(0).max(100).default(94),
-  settingsOpacity: z.number().min(0).max(100).default(96),
-  textColor: z.string().regex(/^(?:#[0-9a-fA-F]{6})?$/).default(""),
-  glowColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#c5baf8"),
-  glowStrength: z.number().min(0).max(100).default(0),
-  glowSize: z.number().min(1).max(18).default(6),
-  backgroundColor: z
-    .string()
-    .regex(/^(?:#[0-9a-fA-F]{6})?$/)
-    .default(""),
-  backgroundImage: z
-    .string()
-    .max(1_500_000)
-    .refine((value) => {
-      if (!value) return true;
-      if (
-        /^data:image\/(?:png|jpeg|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(
-          value,
-        )
-      )
-        return true;
-      try {
-        const url = new URL(value);
-        return url.protocol === "https:" && !url.username && !url.password;
-      } catch {
-        return false;
-      }
-    }, "Choose an image or an HTTPS image URL.")
-    .default(""),
-});
-export type ThemeCustomization = z.infer<typeof ThemeCustomizationSchema>;
+export { ThemeCustomizationSchema, type ThemeCustomization };
 
 export const ThemeSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
@@ -70,7 +37,8 @@ export const ThemeSchema = z.object({
       (value) =>
         !/[<>:"/\\|?*\u0000-\u001f]/.test(value) &&
         !value.includes("..") &&
-        value.toLowerCase().endsWith(".css"),
+        (value.toLowerCase().endsWith(".css") ||
+          value.toLowerCase().endsWith(THEME_PACKAGE_EXTENSION)),
       "Invalid theme source filename",
     )
     .optional(),
@@ -80,6 +48,8 @@ export const ThemeSchema = z.object({
 export type Theme = z.infer<typeof ThemeSchema>;
 
 const MAX_THEMES = 32;
+/** Characters the serialized theme library may use; wallpapers count toward it. */
+export const MAX_THEME_LIBRARY_CHARS = 18_000_000;
 
 export const VestraSettingsSchema = z.object({
   plugins: z.record(PluginSettingsEntrySchema).default({}),
@@ -690,7 +660,7 @@ export class SettingsStore {
     const parsed = z.array(ThemeSchema).safeParse(themes);
     if (!parsed.success) throw new TypeError(describeIssue(parsed.error, "Theme"));
     const checked = parsed.data;
-    if (JSON.stringify(checked).length > 18_000_000)
+    if (JSON.stringify(checked).length > MAX_THEME_LIBRARY_CHARS)
       throw new TypeError(
         "Your theme library is too large. Remove an image or a theme before saving.",
       );

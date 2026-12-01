@@ -34,7 +34,7 @@ export function AddonFolder({
         <p>
           {kind === "plugins"
             ? "Drop built .plugin.js files here, then fully restart Discord. Built-ins ship with Vestra."
-            : "Drop .css files here, then refresh. Select one theme at a time."}
+            : "Drop .css or .vestra-theme.json files here, then refresh. Select one theme at a time."}
         </p>
         <code>%AppData%\Vestra\{kind}</code>
       </div>
