@@ -13,7 +13,12 @@ import {
   verifyPackage,
   type ReleasePackage,
 } from "../src/main/githubUpdates.js";
-import { handoffScript, literal } from "../src/main/updateHandoff.js";
+import {
+  handoffScript,
+  helperCommandLine,
+  launcherScript,
+  literal,
+} from "../src/main/updateHandoff.js";
 import { systemTool } from "../src/main/systemTools.js";
 
 const bytes = Buffer.from("disposable test package");
@@ -249,6 +254,62 @@ test(
   },
 );
 
+test("the helper command line runs exactly the handoff script", () => {
+  const line = helperCommandLine("C:\\Users\\Bob’s 'x'\\apply-update.ps1", "C:\\PS\\powershell.exe");
+  assert.match(line, /^"C:\\PS\\powershell\.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand \S+$/);
+  const encodedCommand = line.split(" ").pop()!;
+  assert.equal(
+    Buffer.from(encodedCommand, "base64").toString("utf16le"),
+    "& 'C:\\Users\\Bob’’s ''x''\\apply-update.ps1'",
+  );
+  assert.match(launcherScript(line), /Invoke-CimMethod -ClassName Win32_Process -MethodName Create/);
+});
+test(
+  "the update helper keeps running after the process that launched it exits",
+  { timeout: 60_000, skip: process.platform !== "win32" },
+  async () => {
+    const directory = await fs.mkdtemp(
+      path.join(os.tmpdir(), "vestra-update-fixture-"),
+    );
+    try {
+      const folder = path.join(directory, "a'b‘c’d‚e‛f");
+      await fs.mkdir(folder);
+      const marker = path.join(folder, "marker.txt");
+      const script = path.join(folder, "helper.ps1");
+      await fs.writeFile(
+        script,
+        `\uFEFFStart-Sleep -Milliseconds 1500\n[IO.File]::WriteAllText(${literal(marker)}, 'done')\n`,
+      );
+      const powershell = systemTool("powershell");
+      const { stdout } = await promisify(execFile)(
+        powershell,
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-EncodedCommand",
+          Buffer.from(launcherScript(helperCommandLine(script, powershell)), "utf16le").toString("base64"),
+        ],
+        { windowsHide: true, timeout: 45_000 },
+      );
+      assert.match(String(stdout).trim(), /^\d+$/);
+      await assert.rejects(fs.access(marker), "the launcher returns before the helper finishes");
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        if (await fs.access(marker).then(() => true, () => false)) break;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      assert.equal(await fs.readFile(marker, "utf8"), "done");
+    } finally {
+      if (
+        path.dirname(directory) === path.resolve(os.tmpdir()) &&
+        path.basename(directory).startsWith("vestra-update-fixture-")
+      )
+        await fs.rm(directory, { recursive: true, force: true });
+    }
+  },
+);
 test("literal doubles every PowerShell single-quote character", () => {
   assert.equal(
     literal("Bob’s ‘x’ ‚y‛ it's"),

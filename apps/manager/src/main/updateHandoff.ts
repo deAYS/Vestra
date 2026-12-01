@@ -1,8 +1,11 @@
-import { spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
+import { promisify } from "node:util";
 import { systemTool } from "./systemTools.js";
 import type { ReleasePackage } from "./githubUpdates.js";
+
+const execute = promisify(execFile);
 
 /** PowerShell treats U+2018-U+201B like an ASCII apostrophe, so each must be doubled. */
 export function literal(value: string): string {
@@ -65,6 +68,28 @@ try {
 `;
 }
 
+function encoded(command: string): string {
+  return Buffer.from(command, "utf16le").toString("base64");
+}
+
+/** Command line that runs `scriptFile`; -EncodedCommand avoids quoting ambiguities in paths. */
+export function helperCommandLine(scriptFile: string, powershell: string): string {
+  return `"${powershell}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${encoded(`& ${literal(scriptFile)}`)}`;
+}
+
+/**
+ * Starts `commandLine` through WMI and prints its process id. A child of the Manager
+ * dies when the Manager quits, so the helper must not be one.
+ */
+export function launcherScript(commandLine: string): string {
+  return `$ErrorActionPreference = 'Stop'
+$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+$result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${literal(commandLine)}; ProcessStartupInformation = $startup }
+if ($result.ReturnValue -ne 0) { throw ('Win32_Process.Create returned ' + $result.ReturnValue) }
+[Console]::Out.Write($result.ProcessId)
+`;
+}
+
 export async function launchUpdateHelper(
   options: Parameters<typeof handoffScript>[0],
   directory: string,
@@ -72,25 +97,19 @@ export async function launchUpdateHelper(
   const filename = path.join(directory, "apply-update.ps1");
   // Windows PowerShell 5.1 needs the BOM to preserve non-ASCII installation paths.
   await fs.writeFile(filename, "\uFEFF" + handoffScript(options), "utf8");
-  // -EncodedCommand avoids Windows argument quoting ambiguities, including paths with spaces.
-  const command = `& ${literal(filename)}`;
-  const child = spawn(
-    systemTool("powershell"),
+  const powershell = systemTool("powershell");
+  const { stdout } = await execute(
+    powershell,
     [
       "-NoProfile",
       "-NonInteractive",
       "-ExecutionPolicy",
       "Bypass",
-      "-WindowStyle",
-      "Hidden",
       "-EncodedCommand",
-      Buffer.from(command, "utf16le").toString("base64"),
+      encoded(launcherScript(helperCommandLine(filename, powershell))),
     ],
-    { detached: true, stdio: "ignore", windowsHide: true },
+    { windowsHide: true, timeout: 30000 },
   );
-  await new Promise<void>((resolve, reject) => {
-    child.once("spawn", resolve);
-    child.once("error", reject);
-  });
-  child.unref();
+  if (!/^\d+$/.test(String(stdout).trim()))
+    throw new Error("The update helper did not start.");
 }
