@@ -19,7 +19,7 @@ import type {
   InstallStatus,
   RunStatusMap,
 } from "../../shared/types.js";
-import { clearCacheNotice } from "../../shared/doctor.js";
+import { clearCacheNotice, safeModeNotice } from "../../shared/doctor.js";
 import { managerApi } from "../types.js";
 
 export type OperationKind =
@@ -27,10 +27,16 @@ export type OperationKind =
   | "repair"
   | "uninstall"
   | "restart"
-  | "clear-cache";
+  | "clear-cache"
+  | "safe-mode";
 
-/** Operations that ask first: uninstall always, the others only while Discord runs. */
-export type ConfirmKind = "install" | "repair" | "uninstall" | "clear-cache";
+/** Operations that ask first: uninstall and safe mode always, the others only while Discord runs. */
+export type ConfirmKind =
+  | "install"
+  | "repair"
+  | "uninstall"
+  | "clear-cache"
+  | "safe-mode";
 
 export interface OperationError {
   code: InstallerErrorCode | string | undefined;
@@ -63,6 +69,7 @@ export interface ManagerState {
   retry(channel: DiscordChannel): Promise<void>;
   clearCache(channel: DiscordChannel): Promise<void>;
   requestUninstall(channel: DiscordChannel): void;
+  requestSafeMode(channel: DiscordChannel): void;
   cancelConfirm(): void;
   confirmNow(): Promise<void>;
   dismissError(): void;
@@ -149,6 +156,15 @@ const OPERATIONS: Record<
     success: "Discord's cache was cleared.",
     failure: "Clearing the cache failed.",
     working: "Clearing Discord cache…",
+  },
+  "safe-mode": {
+    flow: async (_service, channel) => {
+      const result = await managerApi().openSafeMode({ channels: [channel] });
+      return { ok: true, notice: safeModeNotice(result) };
+    },
+    success: "Discord opened in safe mode.",
+    failure: "Couldn't open Discord in safe mode.",
+    working: "Opening safe mode…",
   },
 };
 
@@ -542,6 +558,12 @@ export function useManager(): ManagerState {
     setConfirm({ kind: "uninstall", channel });
   }, []);
 
+  /** Always asks: Discord opens even when it was closed. */
+  const requestSafeMode = useCallback((channel: DiscordChannel): void => {
+    if (busy.current) return;
+    setConfirm({ kind: "safe-mode", channel });
+  }, []);
+
   const cancelConfirm = useCallback((): void => {
     setConfirm(null);
   }, []);
@@ -590,6 +612,7 @@ export function useManager(): ManagerState {
     retry,
     clearCache,
     requestUninstall,
+    requestSafeMode,
     cancelConfirm,
     confirmNow,
     dismissError,

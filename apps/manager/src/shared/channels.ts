@@ -23,6 +23,7 @@ export const MANAGER_IPC = {
   discordRunning: "vestra-manager:discord-running",
   clearDiscordCache: "vestra-manager:clear-discord-cache",
   discordHealth: "vestra-manager:discord-health",
+  openSafeMode: "vestra-manager:open-safe-mode",
   themeLinkGet: "vestra-manager:theme-link-get",
   themeLinkRespond: "vestra-manager:theme-link-respond",
   themeLinkState: "vestra-manager:theme-link-state",

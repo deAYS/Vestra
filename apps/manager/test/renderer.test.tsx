@@ -45,7 +45,11 @@ import type {
   StatusSummary,
 } from "../src/shared/types.js";
 import type { UpdateState } from "../src/shared/updates.js";
-import type { CacheClearResult, HealthReport } from "../src/shared/doctor.js";
+import type {
+  CacheClearResult,
+  HealthReport,
+  SafeModeResult,
+} from "../src/shared/doctor.js";
 import type { RunState } from "@vestra/shared";
 import type { ChannelRecovery } from "../src/shared/recovery.js";
 import type {
@@ -275,6 +279,14 @@ class FakeApi {
     if (this.clearGate !== null) await this.clearGate;
     if (this.failClearCache !== null) throw new Error(this.failClearCache);
     return { channel: args.channels[0] as DiscordChannel, ...this.cacheResult };
+  }
+
+  safeModeResult: Omit<SafeModeResult, "channel"> = {};
+  failSafeMode: string | null = null;
+  async openSafeMode(args: { channels: DiscordChannel[] }): Promise<SafeModeResult> {
+    this.calls.push({ method: "openSafeMode", args });
+    if (this.failSafeMode !== null) throw new Error(this.failSafeMode);
+    return { channel: args.channels[0] as DiscordChannel, ...this.safeModeResult };
   }
 
   failHealth: string | null = null;
@@ -687,7 +699,7 @@ describe("manager renderer", () => {
     const items = Array.from(container.querySelectorAll('[role="menuitem"]'));
     assert.deepEqual(
       items.map((item) => item.textContent),
-      ["Clear Discord cache", "Check Discord health", "Uninstall"],
+      ["Open in safe mode", "Clear Discord cache", "Check Discord health", "Uninstall"],
       "the menu does not repeat the primary Repair",
     );
     assert.equal(container.querySelectorAll('[data-testid="repair-canary"]').length, 1);
@@ -917,6 +929,7 @@ describe("manager renderer", () => {
     const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
     assert.deepEqual(items.map((i) => i.textContent), [
       "Repair",
+      "Open in safe mode",
       "Clear Discord cache",
       "Check Discord health",
       "Uninstall",
@@ -925,8 +938,8 @@ describe("manager renderer", () => {
     await key(items[0] ?? null, "ArrowDown");
     assert.equal(focused(), items[1]);
     await key(items[1] ?? null, "End");
-    assert.equal(focused(), items[3]);
-    await key(items[3] ?? null, "ArrowDown");
+    assert.equal(focused(), items[4]);
+    await key(items[4] ?? null, "ArrowDown");
     assert.equal(focused(), items[0], "wraps around");
     await key(items[0] ?? null, "Escape");
     assert.equal(container.querySelector('[role="menu"]'), null, "Escape closes");
@@ -1236,6 +1249,65 @@ describe("Discord doctor", () => {
     assert.match(byTestId("health-error")?.textContent ?? "", /Couldn't check Discord\. PowerShell unavailable/);
     await click(byTestId("health-close"));
     assert.equal(byTestId("health-dialog"), null);
+  });
+});
+
+describe("safe mode", () => {
+  const mutations = ["install", "repair", "uninstall", "restartDiscord", "clearDiscordCache"];
+
+  test("only rows with Vestra offer safe mode", async () => {
+    fake.installed.add("canary");
+    await mount();
+    await click(byTestId("row-menu-stable"));
+    assert.equal(byTestId("safe-mode-stable"), null, "nothing to pause without Vestra");
+    await key(container.querySelector('[role="menu"]'), "Escape");
+    await click(byTestId("row-menu-canary"));
+    assert.equal(byTestId("safe-mode-canary")?.textContent, "Open in safe mode");
+  });
+
+  test("asks first even while Discord is closed, then opens it in safe mode", async () => {
+    fake.installed.add("canary");
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("safe-mode-canary"));
+    const dialog = byTestId("confirm-dialog")?.textContent ?? "";
+    assert.match(dialog, /Open Discord Canary in safe mode\?/);
+    assert.match(dialog, /Discord will restart\. Calls and streams will disconnect\. Plugins are paused for that session\./);
+    assert.equal(byTestId("confirm-continue")?.textContent, "Restart in safe mode");
+    assert.equal(callsOf("discordRunning").length, 0, "the warning never depends on Discord running");
+    await click(byTestId("confirm-cancel"));
+    assert.equal(callsOf("openSafeMode").length, 0, "Cancel changes nothing");
+
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("safe-mode-canary"));
+    await click(byTestId("confirm-continue"));
+    assert.deepEqual(callsOf("openSafeMode").map((call) => call.args), [{ channels: ["canary"] }]);
+    assert.match(
+      byTestId("notice")?.textContent ?? "",
+      /Discord opened in safe mode\. Plugins are paused until it restarts\./,
+    );
+    for (const method of mutations) assert.equal(callsOf(method).length, 0, method);
+  });
+
+  test("a Discord that didn't reopen and a refusal are reported", async () => {
+    fake.installed.add("canary");
+    fake.safeModeResult = { warning: "Discord didn't reopen. Open it manually." };
+    await mount();
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("safe-mode-canary"));
+    await click(byTestId("confirm-continue"));
+    assert.match(
+      byTestId("notice")?.textContent ?? "",
+      /Safe mode is set for the next start\. Discord didn't reopen\. Open it manually\./,
+    );
+
+    fake.failSafeMode = "Vestra's settings file is damaged. Nothing was changed.";
+    await click(byTestId("row-menu-canary"));
+    await click(byTestId("safe-mode-canary"));
+    await click(byTestId("confirm-continue"));
+    assert.ok(byTestId("error-panel"));
+    assert.match(text(), /Couldn't open Discord in safe mode\./);
+    assert.equal(byTestId("notice"), null);
   });
 });
 

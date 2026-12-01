@@ -6,6 +6,7 @@ import type { DiscordChannel } from "@vestra/injector";
 import { DiscordLifecycle, windowsDiscordSystem } from "./discordLifecycle.js";
 import { clearDiscordCache, diagnose, freeSpace } from "./discordDoctor.js";
 import { MaintenanceController } from "./maintenance.js";
+import { openInSafeMode } from "./safeMode.js";
 import { runManagerOperation, type ManagerOperation } from "./operations.js";
 import { withInstallLock, type InstallerService } from "@vestra/installer";
 import { MANAGER_IPC } from "../shared/channels.js";
@@ -119,6 +120,21 @@ export function registerManagerIpc(
         appData: app.getPath("appData"),
         lifecycle,
         lock: (operation) => withInstallLock(service.context.homeDir, operation),
+      },
+      singleChannel(raw)[0]!,
+    ),
+  );
+  // Safe mode: Discord closes and reopens through the same lock and lifecycle.
+  handle(MANAGER_IPC.openSafeMode, (_event, raw) =>
+    openInSafeMode(
+      {
+        appData: app.getPath("appData"),
+        lifecycle,
+        lock: (operation) => withInstallLock(service.context.homeDir, operation),
+        installed: async (channel) =>
+          (await service.status({ channels: [channel] })).statuses.some(
+            (status) => status.installation.channel === channel && status.vestraInstalled,
+          ),
       },
       singleChannel(raw)[0]!,
     ),

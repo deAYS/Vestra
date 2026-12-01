@@ -175,6 +175,23 @@ describe("security boundary", () => {
       assert.ok(preload.includes(`MANAGER_IPC.${name}, args)`), `preload missing ${name}`);
   });
 
+  test("safe mode is one sender-checked, validated and locked handler", () => {
+    const bridge = codeOnly(read(path.join("main", "installerBridge.ts")));
+    assert.equal((bridge.match(/MANAGER_IPC\.openSafeMode/g) ?? []).length, 1);
+    assert.match(
+      bridge,
+      /handle\(MANAGER_IPC\.openSafeMode,[^;]*lifecycle,[^;]*withInstallLock\([^;]*singleChannel\(raw\)/,
+      "one validated channel, Discord lifecycle and the install lock",
+    );
+    const safeMode = codeOnly(read(path.join("main", "safeMode.ts")));
+    assert.match(safeMode, /deps\.lock\(/);
+    assert.match(safeMode, /lifecycle\.runClosed\(/);
+    // The renderer names a channel only; the file path is chosen in main.
+    const preload = codeOnly(read(path.join("preload", "index.ts")));
+    assert.ok(preload.includes("MANAGER_IPC.openSafeMode, args)"), "preload missing openSafeMode");
+    assert.equal((preload.match(/MANAGER_IPC\.openSafeMode/g) ?? []).length, 1);
+  });
+
   test("theme link IPC is sender-checked and only answers by id", () => {
     const ipc = codeOnly(read(path.join("main", "themeLinkIpc.ts")));
     const handlers = ipc.match(/ipcMain\.handle\(/g) ?? [];
