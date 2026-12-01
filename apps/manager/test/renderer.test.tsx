@@ -1323,7 +1323,7 @@ describe("theme links", () => {
     preview: "/** @name Midnight */\nbody{}",
     previewTruncated: false,
     remoteResources: 2,
-    droppedCustomization: false,
+    appearance: "none",
   };
 
   test("a pending link shows on startup with name, source and preview", async () => {
@@ -1376,5 +1376,43 @@ describe("theme links", () => {
     assert.match(byTestId("theme-link-title")?.textContent ?? "", /already installed/);
     assert.equal(byTestId("theme-link-install"), null);
     assert.equal(byTestId("theme-link-remote"), null);
+  });
+
+  test("a package says it brings its appearance and wallpaper", async () => {
+    fake.themeLink = {
+      phase: "confirm",
+      id: "theme-link-4",
+      offer: {
+        ...offer,
+        format: "package",
+        fileName: "Midnight.vestra-theme.json",
+        bytes: 2_400_000,
+        appearance: "wallpaper",
+      },
+    };
+    await mount();
+    const dialog = byTestId("theme-link-dialog")?.textContent ?? "";
+    assert.equal(
+      byTestId("theme-link-appearance")?.textContent,
+      "CSS, appearance settings and wallpaper",
+    );
+    assert.match(dialog, /Midnight\.vestra-theme\.json · 2\.3 MB/);
+    assert.doesNotMatch(dialog, /not included|Import theme|dropped/i);
+    await click(byTestId("theme-link-install"));
+    assert.match(byTestId("theme-link-body")?.textContent ?? "", /Saved as Midnight\.vestra-theme\.json\. .*Refresh files/);
+  });
+
+  test("CSS and settings-only packages describe what they include", async () => {
+    fake.themeLink = { phase: "confirm", id: "theme-link-5", offer };
+    await mount();
+    assert.equal(byTestId("theme-link-appearance"), null, "a CSS file has nothing extra");
+    await act(async () => {
+      fake.pushThemeLink({
+        phase: "confirm",
+        id: "theme-link-6",
+        offer: { ...offer, format: "package", appearance: "settings" },
+      });
+    });
+    assert.equal(byTestId("theme-link-appearance")?.textContent, "CSS and appearance settings");
   });
 });

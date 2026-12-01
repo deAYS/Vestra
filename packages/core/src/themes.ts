@@ -1,9 +1,15 @@
 import {
+  MAX_THEME_LIBRARY_CHARS,
   Settings,
   type SettingsStore,
   type Theme,
   type VestraSettings,
 } from "./api/settings.js";
+import {
+  isThemePackageFile,
+  parseThemePackage,
+  type ThemePackageTheme,
+} from "./themePackage.js";
 import { Styles, type StylesManager } from "./api/styles.js";
 import { Native, type NativeBridge } from "./api/native.js";
 import glassCss from "../../../themes/liquid-glass.theme.css";
@@ -356,6 +362,10 @@ export function importTheme(
   return theme;
 }
 
+function newThemeId(): string {
+  return `theme-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)}`;
+}
+
 function parseTheme(css: string, filename: string): Theme {
   if (!css.trim()) throw new TypeError("The theme file is empty.");
   if (css.length > 512_000)
@@ -363,7 +373,7 @@ function parseTheme(css: string, filename: string): Theme {
   const field = (name: string): string | undefined =>
     css.match(new RegExp(`@${name}\\s+([^\\r\\n*]+)`))?.[1]?.trim();
   const theme: Theme = {
-    id: `theme-${globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
+    id: newThemeId(),
     name: (
       field("name") ||
       filename.replace(/\.theme\.css$|\.css$/i, "") ||
@@ -393,8 +403,51 @@ export async function refreshLocalThemes(
   }));
   // The cap only refuses new files; themes already in the library keep refreshing.
   let refused = false;
+  const unreadable: string[] = [];
+  const tooLarge: string[] = [];
+  let librarySize = JSON.stringify(next).length;
   for (const file of files) {
     const existing = next.find((theme) => theme.sourceFile === file.filename);
+    if (isThemePackageFile(file.filename)) {
+      let content: ThemePackageTheme;
+      try {
+        content = parseThemePackage(file.source);
+      } catch {
+        if (existing) existing.sourceMissing = true;
+        unreadable.push(file.filename);
+        continue;
+      }
+      if (existing) {
+        // Appearance comes from the package only when it is added, so changes made in Vestra stay.
+        existing.sourceMissing = false;
+        Object.assign(existing, {
+          css: content.css,
+          name: content.name,
+          author: content.author,
+        });
+      } else if (next.length >= MAX_THEMES) {
+        refused = true;
+      } else {
+        const theme: Theme = {
+          id: newThemeId(),
+          name: content.name,
+          author: content.author,
+          css: content.css,
+          enabled: false,
+          sourceFile: file.filename,
+          sourceMissing: false,
+          ...(content.customization ? { customization: content.customization } : {}),
+        };
+        const size = JSON.stringify(theme).length + 1;
+        if (librarySize + size > MAX_THEME_LIBRARY_CHARS) {
+          tooLarge.push(file.filename);
+          continue;
+        }
+        librarySize += size;
+        next.push(theme);
+      }
+      continue;
+    }
     if (!file.source.trim()) {
       if (existing) existing.sourceMissing = true;
       continue;
@@ -422,10 +475,20 @@ export async function refreshLocalThemes(
   }
   if (JSON.stringify(next) !== JSON.stringify(current)) store.setThemes(next);
   upgradeBuiltinThemes(store);
+  const problems: string[] = [];
   if (refused)
-    throw new Error(
+    problems.push(
       "Your library is full (32 themes). Remove a theme before importing more files.",
     );
+  if (unreadable.length)
+    problems.push(
+      `${unreadable.join(", ")} ${unreadable.length === 1 ? "isn't a" : "aren't"} valid Vestra theme package${unreadable.length === 1 ? "" : "s"}.`,
+    );
+  if (tooLarge.length)
+    problems.push(
+      `${tooLarge.join(", ")} would make your theme library too large. Remove an image or a theme first.`,
+    );
+  if (problems.length) throw new Error(problems.join(" "));
 }
 
 /** Errors crossing the IPC bridge keep only their message, not `code`. */

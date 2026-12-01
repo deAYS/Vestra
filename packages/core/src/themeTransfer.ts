@@ -1,29 +1,11 @@
-import { z } from "zod";
-import {
-  ThemeCustomizationSchema,
-  type Theme,
-  type SettingsStore,
-} from "./api/settings.js";
+import type { Theme, SettingsStore } from "./api/settings.js";
+import { ThemePackageSchema, parseThemePackage } from "./themePackage.js";
 
-export const MAX_THEME_PACKAGE_BYTES = 3_000_000;
-const ThemePackage = z.object({
-  format: z.literal("vestra-theme"),
-  version: z.literal(1),
-  theme: z.object({
-    name: z.string().trim().min(1).max(120),
-    author: z.string().max(120),
-    css: z
-      .string()
-      .min(1)
-      .max(512_000)
-      .refine((value) => value.trim().length > 0),
-    customization: ThemeCustomizationSchema.optional(),
-  }),
-});
+export { MAX_THEME_PACKAGE_BYTES } from "./themePackage.js";
 
 export function exportThemePackage(theme: Theme): string {
   return JSON.stringify(
-    ThemePackage.parse({ format: "vestra-theme", version: 1, theme }),
+    ThemePackageSchema.parse({ format: "vestra-theme", version: 1, theme }),
     null,
     2,
   );
@@ -33,15 +15,11 @@ export function importThemePackage(
   settings: SettingsStore,
   source: string,
 ): Theme {
-  if (new TextEncoder().encode(source).length > MAX_THEME_PACKAGE_BYTES)
-    throw new Error("Theme packages must be smaller than 3 MB.");
-  const parsed = ThemePackage.safeParse(JSON.parse(source));
-  if (!parsed.success)
-    throw new Error("This is not a supported Vestra theme package.");
+  const content = parseThemePackage(source);
   if (settings.getThemes().length >= 32)
     throw new Error("Your library is full (32 themes).");
   const theme: Theme = {
-    ...parsed.data.theme,
+    ...content,
     id: `theme-${crypto.randomUUID()}`,
     enabled: false,
   };

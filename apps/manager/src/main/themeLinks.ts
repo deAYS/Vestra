@@ -1,8 +1,17 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
-import { z } from "zod";
-import type { ThemeLinkFormat, ThemeOffer } from "../shared/themeLinks.js";
+import {
+  MAX_THEME_PACKAGE_BYTES,
+  THEME_PACKAGE_EXTENSION,
+  isThemePackageFile,
+  parseThemePackage,
+} from "../../../../packages/core/src/themePackage.js";
+import type {
+  ThemeAppearance,
+  ThemeLinkFormat,
+  ThemeOffer,
+} from "../shared/themeLinks.js";
 
 export const THEME_LINK_SCHEME = "vestra";
 export const THEME_LINK_VERSION = 1;
@@ -15,8 +24,8 @@ export const THEME_SOURCE_HOSTS: readonly string[] = [
 export const MAX_LINK_LENGTH = 4096;
 /** Matches the Discord-side theme folder reader, which skips larger files. */
 export const MAX_CSS_BYTES = 512_000;
-/** Matches MAX_THEME_PACKAGE_BYTES in packages/core/src/themeTransfer.ts. */
-export const MAX_PACKAGE_BYTES = 3_000_000;
+/** Import theme's cap; the theme folder reader uses it for packages too. */
+export const MAX_PACKAGE_BYTES = MAX_THEME_PACKAGE_BYTES;
 export const FETCH_TIMEOUT_MS = 15_000;
 export const MAX_REDIRECTS = 3;
 export const MAX_FOLDER_THEMES = 32;
@@ -40,11 +49,14 @@ export interface PreparedTheme {
   name: string;
   author: string;
   format: ThemeLinkFormat;
+  /** Exactly what is saved: the CSS file, or the package as downloaded. */
   content: string;
+  /** The CSS shown before installing. */
+  css: string;
   fileName: string;
   source: URL;
   remoteResources: number;
-  droppedCustomization: boolean;
+  appearance: ThemeAppearance;
 }
 
 /** Windows passes the link as its own argument; anything else on the command line is ignored. */
@@ -255,21 +267,6 @@ export async function fetchThemeSource(
   }
 }
 
-const ThemePackage = z.object({
-  format: z.literal("vestra-theme"),
-  version: z.literal(1),
-  theme: z.object({
-    name: z.string().trim().min(1).max(120),
-    author: z.string().max(120),
-    css: z
-      .string()
-      .min(1)
-      .max(512_000)
-      .refine((value) => value.trim().length > 0),
-    customization: z.record(z.unknown()).optional(),
-  }),
-});
-
 function cssField(css: string, name: string): string | undefined {
   return css.match(new RegExp(`@${name}\\s+([^\\r\\n*]+)`))?.[1]?.trim();
 }
@@ -285,6 +282,10 @@ function countRemoteResources(css: string): number {
 
 const RESERVED_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 
+function extensionOf(name: string): string {
+  return isThemePackageFile(name) ? THEME_PACKAGE_EXTENSION : ".css";
+}
+
 /** Mirrors validAddonName in the injector, plus Windows device names. */
 export function isValidThemeFileName(name: string): boolean {
   return (
@@ -293,13 +294,16 @@ export function isValidThemeFileName(name: string): boolean {
     name[0] !== "." &&
     !/[<>:"/\\|?*\x00-\x1f\x7f]/.test(name) &&
     !name.includes("..") &&
-    name.toLowerCase().endsWith(".css") &&
+    (name.toLowerCase().endsWith(".css") || isThemePackageFile(name)) &&
     !/[. ]$/.test(name) &&
     !RESERVED_NAME.test(name)
   );
 }
 
-export function safeThemeFileName(base: string): string {
+export function safeThemeFileName(
+  base: string,
+  extension: ".css" | typeof THEME_PACKAGE_EXTENSION = ".css",
+): string {
   let stem = base
     .normalize("NFC")
     .replace(/\.css$/i, "")
@@ -311,8 +315,8 @@ export function safeThemeFileName(base: string): string {
     .replace(/[. ]+$/g, "");
   if (stem === "") stem = "theme";
   if (RESERVED_NAME.test(stem)) stem = `theme-${stem}`;
-  const name = `${stem}.css`;
-  if (!isValidThemeFileName(name)) return "theme.css";
+  const name = `${stem}${extension}`;
+  if (!isValidThemeFileName(name)) return `theme${extension}`;
   return name;
 }
 
@@ -358,43 +362,46 @@ export function prepareTheme(
       author: (cssField(text, "author") || "Unknown").slice(0, 120),
       format: "css",
       content: text,
+      css: text,
       fileName: safeThemeFileName(stem),
       source,
       remoteResources: countRemoteResources(text),
-      droppedCustomization: false,
+      appearance: "none",
     };
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new ThemeLinkError("This theme package isn't valid JSON.");
-  }
-  const parsed = ThemePackage.safeParse(json);
-  if (!parsed.success)
-    throw new ThemeLinkError("This is not a supported Vestra theme package.");
-  const theme = parsed.data.theme;
+  const theme = checkedPackage(text);
   const name = headerValue(theme.name) || "Untitled theme";
-  const author = headerValue(theme.author) || "Unknown";
-  const content = `/**\n * @name ${name}\n * @author ${author}\n */\n${theme.css}`;
-  if (Buffer.byteLength(content, "utf8") > MAX_CSS_BYTES)
-    throw new ThemeLinkError("The CSS in this package is larger than 512 KB.");
+  const wallpaper = theme.customization?.backgroundImage ?? "";
+  // Saved unchanged so Vestra imports the same appearance and wallpaper.
   return {
     name,
-    author,
+    author: headerValue(theme.author) || "Unknown",
     format: "package",
-    content,
-    fileName: safeThemeFileName(`${name}.theme`),
+    content: text,
+    css: theme.css,
+    fileName: safeThemeFileName(name, THEME_PACKAGE_EXTENSION),
     source,
-    remoteResources: countRemoteResources(theme.css),
-    droppedCustomization:
-      theme.customization !== undefined &&
-      Object.keys(theme.customization).length > 0,
+    remoteResources:
+      countRemoteResources(theme.css) + (wallpaper.startsWith("https:") ? 1 : 0),
+    appearance: !theme.customization ? "none" : wallpaper ? "wallpaper" : "settings",
   };
 }
 
+/** The same checks Vestra's Import theme and theme folder apply. */
+function checkedPackage(text: string): ReturnType<typeof parseThemePackage> {
+  try {
+    return parseThemePackage(text);
+  } catch (error) {
+    throw new ThemeLinkError(
+      error instanceof SyntaxError
+        ? "This theme package isn't valid JSON."
+        : "This is not a supported Vestra theme package.",
+    );
+  }
+}
+
 export function themeOffer(prepared: PreparedTheme, existingFile?: string): ThemeOffer {
-  const preview = prepared.content.slice(0, PREVIEW_CHARS);
+  const preview = prepared.css.slice(0, PREVIEW_CHARS);
   return {
     name: prepared.name,
     author: prepared.author,
@@ -404,9 +411,9 @@ export function themeOffer(prepared: PreparedTheme, existingFile?: string): Them
     fileName: prepared.fileName,
     bytes: Buffer.byteLength(prepared.content, "utf8"),
     preview,
-    previewTruncated: preview.length < prepared.content.length,
+    previewTruncated: preview.length < prepared.css.length,
     remoteResources: prepared.remoteResources,
-    droppedCustomization: prepared.droppedCustomization,
+    appearance: prepared.appearance,
     ...(existingFile ? { existingFile } : {}),
   };
 }
@@ -463,8 +470,10 @@ export async function installThemeFile(
 ): Promise<{ fileName: string; status: "installed" | "already-installed" }> {
   if (!isValidThemeFileName(prepared.fileName))
     throw new ThemeLinkError("The theme file name is not allowed.");
-  if (Buffer.byteLength(prepared.content, "utf8") > MAX_CSS_BYTES)
-    throw new ThemeLinkError("This theme is larger than 512 KB.");
+  const extension = extensionOf(prepared.fileName);
+  const format: ThemeLinkFormat = extension === ".css" ? "css" : "package";
+  if (Buffer.byteLength(prepared.content, "utf8") > maxBytesFor(format)) throw tooLarge(format);
+  if (format === "package") checkedPackage(prepared.content);
   const root = await themesFolder(dir);
   const scan = await scanFolder(root, prepared.content);
   if (scan.identical) return { fileName: scan.identical, status: "already-installed" };
@@ -472,9 +481,9 @@ export async function installThemeFile(
     throw new ThemeLinkError(
       "Your theme folder already has 32 themes. Remove one in Vestra before adding more.",
     );
-  const stem = prepared.fileName.slice(0, -4);
+  const stem = prepared.fileName.slice(0, -extension.length);
   for (let index = 0; index < 100; index++) {
-    const candidate = index === 0 ? prepared.fileName : `${stem}-${index}.css`;
+    const candidate = index === 0 ? prepared.fileName : `${stem}-${index}${extension}`;
     if (!isValidThemeFileName(candidate)) break;
     const target = path.join(root, candidate);
     if (path.dirname(target) !== root)
