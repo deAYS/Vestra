@@ -1,12 +1,13 @@
-Vestra v0.1.0-beta.4 fixes Install update in the Manager.
+Vestra v0.1.0-beta.5 adds safe mode to the Manager and keeps a theme package's wallpaper and appearance when you install it.
 
-### Fixes
+### New
 
-- **Install update works.** Clicking Install update closed the Manager without updating. The helper that installs the update now keeps running after the Manager closes, installs the new version, reopens the Manager and updates Vestra in your Discord.
+- **Open in safe mode from the Manager.** The ⋯ menu on a Discord with Vestra has Open in safe mode. The Manager restarts that Discord with plugins paused for one session, even when a plugin breaks Discord before Vestra's settings can open. Your other settings are kept.
+- **Theme packages keep everything.** A `.vestra-theme.json` file in the themes folder imports with its CSS, appearance settings and wallpaper when you click Refresh files. Open in Vestra links save packages the same way. New themes start turned off.
 
 ### Install or upgrade
 
-**Coming from beta.3 or earlier:** Install update in those versions closes the Manager without updating. Download the Setup or Portable build below and run it once. After that, open the Manager: it updates Vestra in each Discord that uses it and restarts that Discord. From beta.4 on, Install update works on its own.
+From beta.4, use Download update and Install update in the Manager. On beta.3 or earlier, Install update closes the Manager without updating: download the Setup or Portable build below and run it once, then open the Manager. It updates Vestra in each Discord that uses it and restarts that Discord.
 
 Windows may say "Windows protected your PC" because builds are not code-signed. Choose More info, then Run anyway. Checksums are in SHA256SUMS.txt.
 
