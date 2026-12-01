@@ -61,8 +61,9 @@ active · started …**, **Installed, but didn't start — …** (with a short r
 **Installed · starts after you log in to Discord**, **Installed · will start next
 time Discord opens**, **Waiting for Discord restart**, **Needs repair** or **Not
 installed**. Each launch records whether Vestra started, and start-up retries
-if Discord's window is not ready yet. The **⋯** menu offers **Repair** and
-**Uninstall**, and **Check for updates** appears when no update card is shown.
+if Discord's window is not ready yet. The **⋯** menu offers **Repair**, **Open
+in safe mode** and **Uninstall**, and **Check for updates** appears when no update
+card is shown.
 If the Manager detects that Discord replaced its app archive, the row shows
 **Needs repair**.
 
@@ -192,7 +193,10 @@ The usage table shows the default bindings.
 **When something breaks.** Open **Troubleshoot** to reload Discord once in safe
 mode: plugins stay paused for that session while your theme, QuickCSS and plugin
 choices stay as they are. Vestra also offers safe mode when a plugin fails to
-start. The culprit finder turns off half of your plugins, asks you to reload and
+start. If a plugin breaks Discord before you can open Vestra, use **Open in safe
+mode** in the Manager's **⋯** menu for that Discord: it closes Discord, saves the
+same one-time request in its Vestra settings without changing anything else, and
+opens Discord again. The culprit finder turns off half of your plugins, asks you to reload and
 say whether the problem is gone, and repeats until one plugin is left. Cancel at
 any step to get your plugins back.
 

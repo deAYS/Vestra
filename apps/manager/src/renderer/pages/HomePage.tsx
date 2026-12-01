@@ -88,6 +88,7 @@ export function HomePage({ manager }: { manager: ManagerState }): JSX.Element {
             onRetry={(c) => void manager.retry(c)}
             onRestart={(c) => void manager.restart(c)}
             onUninstall={manager.requestUninstall}
+            onSafeMode={manager.requestSafeMode}
             onClearCache={(c) => void manager.clearCache(c)}
             onHealthCheck={(c) => void health.open(c)}
           />

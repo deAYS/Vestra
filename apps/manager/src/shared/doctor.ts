@@ -26,6 +26,17 @@ export interface HealthReport {
   findings: HealthFinding[];
 }
 
+export interface SafeModeResult {
+  channel: DiscordChannel;
+  warning?: string;
+}
+
+export function safeModeNotice(result: SafeModeResult): string {
+  return result.warning
+    ? `Safe mode is set for the next start. ${result.warning}`
+    : "Discord opened in safe mode. Plugins are paused until it restarts.";
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 1024)
     return `${Math.max(0, Math.round(Number.isFinite(bytes) ? bytes : 0))} B`;

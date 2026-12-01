@@ -46,6 +46,14 @@ function copyFor(kind: ConfirmKind, name: string) {
         testId: "confirm-continue",
         variant: "primary",
       };
+    case "safe-mode":
+      return {
+        title: `Open ${name} in safe mode?`,
+        body: `${RESTART_WARNING} Plugins are paused for that session.`,
+        action: "Restart in safe mode",
+        testId: "confirm-continue",
+        variant: "primary",
+      };
   }
 }
 

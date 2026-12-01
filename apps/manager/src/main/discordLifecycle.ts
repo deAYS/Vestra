@@ -304,12 +304,13 @@ export class DiscordLifecycle {
   }
 
   /**
-   * Closes this channel's Discord, runs `task` while it is closed, then reopens it if it was open.
-   * For Discord maintenance that never touches Vestra's files.
+   * Closes this channel's Discord, runs `task` while it is closed, then reopens it if it was open
+   * (or always after a successful task with `alwaysReopen`). Never touches Vestra's install files.
    */
   async runClosed<T>(
     channel: DiscordChannel,
     task: () => Promise<T>,
+    options: { alwaysReopen?: boolean } = {},
   ): Promise<{ result: T; warning?: string }> {
     if (this.busy)
       throw new Error("Another Discord operation is already running.");
@@ -346,7 +347,7 @@ export class DiscordLifecycle {
           "Discord started an update. Nothing was changed; try again when it finishes.",
         );
       const result = await task();
-      const reopen = stopped;
+      const reopen = stopped || options.alwaysReopen === true;
       stopped = false;
       if (!reopen || (await this.reopened(channel, target))) return { result };
       return { result, warning: NOT_REOPENED };

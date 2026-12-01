@@ -17,6 +17,7 @@ export interface RowActions {
   onRetry(channel: DiscordChannel): void;
   onRestart(channel: DiscordChannel): void;
   onUninstall(channel: DiscordChannel): void;
+  onSafeMode(channel: DiscordChannel): void;
   onClearCache(channel: DiscordChannel): void;
   onHealthCheck(channel: DiscordChannel): void;
 }
@@ -73,6 +74,11 @@ export function DiscordInstallCard({
         testId: `repair-${channel}`,
         onSelect: () => actions.onRepair(channel),
       });
+    menu.push({
+      label: "Open in safe mode",
+      testId: `safe-mode-${channel}`,
+      onSelect: () => actions.onSafeMode(channel),
+    });
   }
   // Discord tools work with or without Vestra.
   menu.push(
