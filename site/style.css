@@ -150,7 +150,7 @@ kbd {
 /* The screenshots include a dark margin around the window; show only the window. */
 .window {
   display: block;
-  aspect-ratio: 1038 / 654;
+  aspect-ratio: 1232 / 672;
   overflow: hidden;
   border-radius: clamp(8px, 1.2vw, 14px);
   background: #141219;
@@ -158,9 +158,9 @@ kbd {
 }
 .window img {
   display: block;
-  width: 123.314%;
+  width: 103.896%;
   max-width: none;
-  margin: -3.179% 0 0 -11.657%;
+  margin: -1.948% 0 0 -1.948%;
 }
 .frame-frost {
   border: 1px solid #ffffff33;
